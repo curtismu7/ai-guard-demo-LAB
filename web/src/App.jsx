@@ -23,7 +23,9 @@ import Inert from "./components/Inert.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
 import SimulationBanner from "./components/SimulationBanner.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
-import H2Tab from "./components/H2Tab.jsx";
+import KindsTab from "./components/KindsTab.jsx";
+import RulesTab from "./components/RulesTab.jsx";
+import SealedLogTab from "./components/SealedLogTab.jsx";
 import AppsTab from "./components/AppsTab.jsx";
 import RegistryTab from "./components/RegistryTab.jsx";
 import StoryToggle, { storyKey, readView } from "./story/StoryToggle.jsx";
@@ -37,7 +39,7 @@ const readTheme = () => {
   return "auto";
 };
 const MAX_TEXT = 4000;
-const TABS = [["demo", "Sidecar demo"], ["apps", "Agentic Apps"], ["registry", "Agent Registry"], ["h2", "H2 2026 release"]];
+const TABS = [["demo", "Sidecar demo"], ["apps", "Agentic Apps"], ["registry", "Agent Registry"], ["kinds", "Data kinds"], ["rules", "Custom rules"], ["seal", "Sealed logging"]];
 
 export default function App() {
   const [theme, setTheme] = useState(readTheme);
@@ -329,10 +331,24 @@ export default function App() {
             </ErrorBoundary>
           )}
         </section>
-        <section id="panel-h2" aria-labelledby="tab-h2" hidden={tab !== "h2"}>
-          {tab === "h2" && (
-            <ErrorBoundary resetKey={`${tab}-h2`}>
-              <H2Tab config={config} onPiiKinds={onPiiKinds} onSecretsRail={onSecretsRail} thresholds={thresholds} failClosed={failClosed} keyring={keyring} setKeyring={setKeyring} resetKey={resetKey} onRan={refreshDecisions} />
+        <section id="panel-kinds" aria-labelledby="tab-kinds" hidden={tab !== "kinds"}>
+          {tab === "kinds" && (
+            <ErrorBoundary resetKey={`${tab}-kinds`}>
+              <KindsTab config={config} onPiiKinds={onPiiKinds} onSecretsRail={onSecretsRail} thresholds={thresholds} failClosed={failClosed} resetKey={resetKey} onRan={refreshDecisions} />
+            </ErrorBoundary>
+          )}
+        </section>
+        <section id="panel-rules" aria-labelledby="tab-rules" hidden={tab !== "rules"}>
+          {tab === "rules" && (
+            <ErrorBoundary resetKey={`${tab}-rules`}>
+              <RulesTab resetKey={resetKey} />
+            </ErrorBoundary>
+          )}
+        </section>
+        <section id="panel-seal" aria-labelledby="tab-seal" hidden={tab !== "seal"}>
+          {tab === "seal" && (
+            <ErrorBoundary resetKey={`${tab}-seal`}>
+              <SealedLogTab thresholds={thresholds} failClosed={failClosed} keyring={keyring} setKeyring={setKeyring} resetKey={resetKey} onRan={refreshDecisions} />
             </ErrorBoundary>
           )}
         </section>

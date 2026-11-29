@@ -1,50 +1,23 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import * as api from "../lib/api.js";
+import React from "react";
 import ClaimTag from "./ClaimTag.jsx";
 import Findings from "./Findings.jsx";
 import Inert from "./Inert.jsx";
 import Kinds from "./Kinds.jsx";
-import Rules from "./Rules.jsx";
-import PromptLog from "./PromptLog.jsx";
+import { useDataProtection } from "../lib/dataProtection.js";
 
 const MAX_TEXT = 4000;
-const list = (v) => (Array.isArray(v) ? v : []);
 
-// The H2 2026 release tab: personal-data kinds, secret detectors, your own gitleaks-format rules and prompt logging sealed to your key.
-// Everything here is a Ping release claim; the app's own counts are computed by its engine, never typed in.
-export default function H2Tab({ config, onPiiKinds, onSecretsRail, thresholds, failClosed, keyring, setKeyring, resetKey, onRan }) {
-  const [h2, setH2] = useState(null);
-  const [error, setError] = useState("");
-  const [text, setText] = useState({ requestText: "", upstreamText: "" });
-  const [ran, setRan] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [logSignal, setLogSignal] = useState(0);
-  const seq = useRef(0);
-
-  const load = useCallback(() => {
-    const n = (seq.current += 1);
-    api.getH2().then((d) => { if (n === seq.current) { setH2(d); setError(""); } }).catch((e) => { if (n === seq.current) setError(e?.message || "Could not load the H2 2026 data."); });
-  }, []);
-  useEffect(() => { load(); setRan(null); }, [load, resetKey]);
-
-  const run = async () => {
-    if (busy) return;
-    setBusy(true); setError("");
-    try {
-      const c = { requestText: text.requestText };
-      if (text.upstreamText) c.upstreamText = text.upstreamText;
-      const res = await api.runCustom(c);
-      setRan(res.runs[0]); setLogSignal((s) => s + 1); onRan?.();
-    } catch (e) { setError(e?.message || "The run failed."); } finally { setBusy(false); }
-  };
-
-  const numbers = list(h2?.numbers); const fields = list(h2?.fields); const why = list(h2?.whyItMatters);
+// "Data kinds" tab: personal-data kinds and secret detectors, with the deck's numbers beside the app's own.
+export default function KindsTab({ config, onPiiKinds, onSecretsRail, thresholds, failClosed, resetKey, onRan }) {
+  const { h2, error, text, setText, ran, busy, run } = useDataProtection({ resetKey, onRan });
+  const numbers = Array.isArray(h2?.numbers) ? h2.numbers : [];
+  const why = Array.isArray(h2?.whyItMatters) ? h2.whyItMatters : [];
   const sidecar = config?.sidecar;
   return (
     <div className="stack" data-testid="h2-tab">
       <section className="card" aria-labelledby="h2-intro-h">
-        <div className="card-head"><h2 id="h2-intro-h">AIGuard data protection, H2 2026</h2><span className="badges"><ClaimTag tag="deck" /></span></div>
-        <p>Ping's deck "ID4AI Workforce - H2 2026" (slides 50 and 53, release dated 2026-11-02) says AIGuard inspects content in and out, goes from 5 to 23 personal-data kinds, lets you paste your own gitleaks-format rules, ships maintained secret detectors, and lets you keep prompts encrypted to a key only you hold. This tab lets you try the same ideas on this app's own small engine. Each field below says where it comes from.</p>
+        <div className="card-head"><h2 id="h2-intro-h">AIGuard data protection</h2><span className="badges"><ClaimTag tag="deck" /></span></div>
+        <p>Ping's deck "ID4AI Workforce - H2 2026" (slides 50 and 53, release dated 2026-11-02) says AIGuard inspects content in and out, goes from 5 to 23 personal-data kinds, and ships maintained secret detectors. This tab lets you try the same ideas on this app's own small engine. Each field says where it comes from. Your own pasted rules live on the Custom rules tab; sealed prompt logging on the Sealed logging tab.</p>
         {error && <p role="alert" className="error" data-testid="h2-error">{error}</p>}
       </section>
 
@@ -68,7 +41,6 @@ export default function H2Tab({ config, onPiiKinds, onSecretsRail, thresholds, f
       </section>
 
       <Kinds h2={h2} sidecar={sidecar} onPiiKinds={onPiiKinds} onSecretsRail={onSecretsRail} />
-      <Rules h2={h2} resetKey={resetKey} />
 
       <section className="card" aria-labelledby="h2-try-h">
         <div className="card-head"><h2 id="h2-try-h">Try it through the gateway</h2><span className="badges"><ClaimTag tag="invented" /></span></div>
@@ -87,8 +59,6 @@ export default function H2Tab({ config, onPiiKinds, onSecretsRail, thresholds, f
         <Findings run={ran} thresholds={thresholds} failClosed={failClosed} />
       </section>
 
-      <PromptLog keyring={keyring} setKeyring={setKeyring} resetKey={resetKey} signal={logSignal} limits={h2?.limits?.promptLog} />
-
       <section className="card" aria-labelledby="h2-why-h">
         <div className="card-head"><h2 id="h2-why-h">Why it matters</h2><span className="badges"><ClaimTag tag="deck" /></span></div>
         <p className="fine">Challenge, technical and business value as Ping's deck words them. </p>
@@ -100,21 +70,6 @@ export default function H2Tab({ config, onPiiKinds, onSecretsRail, thresholds, f
             <p><strong>Business.</strong> {w.business}</p>
           </div>
         ))}
-      </section>
-
-      <section className="card" aria-labelledby="h2-claims-h">
-        <div className="card-head"><h2 id="h2-claims-h">Where each field comes from</h2></div>
-        <p className="fine">A console swagger name proves a field exists, not how it behaves. Nothing here was measured on our tenant.</p>
-        <div className="table-wrap" tabIndex={0} role="region" aria-label="Claim tags table, scrollable">
-          <table data-testid="claims">
-            <thead><tr><th scope="col">Field or claim</th><th scope="col">Source</th><th scope="col">Note</th></tr></thead>
-            <tbody>
-              {fields.map((f) => (
-                <tr key={f.id}><td>{f.field}</td><td><ClaimTag tag={f.tag} /></td><td>{f.note}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </section>
     </div>
   );

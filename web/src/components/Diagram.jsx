@@ -86,12 +86,24 @@ export default function Diagram({ steps, runKey, theme, onSimulate, onReset, bus
   const done = step && idx === steps.length - 1;
   const lit = new Set(step ? step.nodes : []);
 
+  // Keep node object identity stable across renders: replacing the objects every tick makes React Flow
+  // drop the nodes' measured internals and the edges disappear until the async re-measure lands.
+  const nodeCache = useRef(new Map());
   const nodes = useMemo(() => Object.keys(INFO).map((id) => {
     let state = null; let badge = null;
     if (step && lit.has(id)) state = "on";
     if (id === "decision" && step?.decide) { state = step.decide === "block" ? "block" : "allow"; badge = step.decide === "block" ? "BLOCK" : "ALLOW"; }
     if (id === "upstream" && step?.skipped) { state = "skipped"; badge = "NOT CALLED"; }
-    return { id, type: "box", position: positions[id], data: { id, title: INFO[id][0], sub: INFO[id][1], on: !!step && lit.has(id), state, badge }, draggable: true };
+    const data = { id, title: INFO[id][0], sub: INFO[id][1], on: !!step && lit.has(id), state, badge };
+    const cached = nodeCache.current.get(id);
+    if (cached
+        && cached.position === positions[id]
+        && cached.data.on === data.on && cached.data.state === data.state && cached.data.badge === data.badge) {
+      return cached.node;
+    }
+    const node = { id, type: "box", position: positions[id], data, draggable: true };
+    nodeCache.current.set(id, { node, position: positions[id], data });
+    return node;
   }), [positions, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edges = useMemo(() => mkEdges(compact).map((e) => {
