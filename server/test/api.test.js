@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { createApp, startHttpServer } from '../src/app.js';
+import http from 'node:http';
 import { MAX_DECISIONS, createDecisionLog } from '../src/decisions.js';
 import { CARD, CARD_DIGITS, INJECTION, SSN, freeBase, request } from './helpers.js';
 
@@ -353,4 +354,39 @@ test('compliance maps an unknown category to unmapped and never throws', async (
   const clean = complianceFor({ categories: [], outcome: 'allow' });
   assert.deepEqual(clean['nist-ai-rmf'], ['MEASURE']);
   assert.deepEqual(clean['eu-ai-act'], []);
+});
+
+test('the fault injector works in Real mode too: a sidecar without /demo/fault still gets 502s, timeouts and delays in-process', async () => {
+  await reset();
+  // Point a second service at a sidecar stub that has /inspect but NO /demo endpoints (the Real-mode shape).
+  const { createService } = await import('../src/service.js');
+  const { createGateway } = await import('../src/gateway.js');
+  const realShape = http.createServer((req, res) => {
+    if (req.url === '/inspect' && req.method === 'POST') {
+      let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => res.setHeader('content-type', 'application/json').end('{"findings": []}'));
+    } else { res.writeHead(404, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'not_found' })); }
+  });
+  await new Promise((r) => realShape.listen(0, '127.0.0.1', r));
+  const port = realShape.address().port;
+  process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR = '1';
+  const svc = createService({ sidecarUrl: `http://127.0.0.1:${port}/` });
+  delete process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR;
+  const run = (id) => svc.runScenario(id).then((x) => x.runs[0]);
+  // 502 fault
+  await svc.putFault({ mode: 'error', delayMs: 0 });
+  const errored = await run('benign');
+  assert.equal(errored.outcome, 'block'); assert.equal(errored.reason, 'sidecar_error_fail_closed');
+  // Timeout fault: the run must hang past the 300ms timeout and come back blocked
+  await svc.putFault({ mode: 'timeout', delayMs: 0 });
+  const hung = await run('benign');
+  assert.equal(hung.outcome, 'block'); assert.equal(hung.reason, 'sidecar_error_fail_closed');
+  // slow fault passes through
+  await svc.putFault({ mode: 'slow', delayMs: 50 });
+  const slow = await run('benign');
+  assert.equal(slow.outcome, 'allow');
+  // clean up
+  await svc.putFault({ mode: 'none', delayMs: 0 });
+  const clean = await run('benign');
+  assert.equal(clean.outcome, 'allow');
+  realShape.close();
 });
