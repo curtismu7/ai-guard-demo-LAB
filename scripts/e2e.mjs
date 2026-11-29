@@ -228,7 +228,7 @@ try {
   await shot('7-light');
 
   // H2 2026 release tab.
-  await page.getByTestId('tab-h2').click();
+  await page.getByTestId('tab-kinds').click();
   await page.getByTestId('numbers').waitFor();
   const h2 = await (await fetch(`${base}/api/h2`)).json();
   const kindRow = await page.getByTestId('num-pii-kinds').innerText();

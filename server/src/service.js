@@ -34,6 +34,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
   // fetchImpl so /inspect answers 502, hangs past any timeout, or answers after delayMs — exactly what the
   // embedded sidecar's /demo/fault would have done. Serialised by the same run queue, so it cannot leak across runs.
   let localFault = null; let localFaultActive = false;
+  let h2KindsMirror = null; // last known personal-data kinds selection (the sidecar may not answer /demo/config)
   const faultedFetch = (baseFetch) => (url, init) => {
     if (!localFaultActive || !String(url).endsWith('/inspect')) return baseFetch(url, init);
     const { mode, delayMs } = localFault;
@@ -138,6 +139,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
         if (r.status !== 200) throw new SidecarDown(`the sidecar answered ${r.status}`);
       }
       if (g) config = g;
+      if (body.sidecar?.piiKinds) h2KindsMirror = body.sidecar.piiKinds;
       return api.getFullConfig();
       });
     },
@@ -265,7 +267,17 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
         return { ok: true };
       });
     },
-    async h2() { return h2Overview((await adminOk('GET', '/demo/config')).config.piiKinds ?? LEGACY_KINDS); },
+    async h2() {
+      // The kinds selection lives on the sidecar, but a Real-mode sidecar has no /demo/config (it answers 403
+      // on the control endpoints), and an unreachable sidecar must not take the tab down. Keep a mirror of the
+      // last known kinds; fall back to the original five.
+      let kinds = h2KindsMirror;
+      if (kinds === null) {
+        try { kinds = (await adminOk('GET', '/demo/config')).config.piiKinds ?? LEGACY_KINDS; h2KindsMirror = kinds; }
+        catch { kinds = LEGACY_KINDS; }
+      }
+      return h2Overview(kinds);
+    },
     promptLogView: () => promptLog.view(),
     putPromptLog(body) {
       return enqueue(async () => {
@@ -278,7 +290,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
       return enqueue(async () => {
         config = structuredClone(DEFAULT_GATEWAY_CONFIG);
         decisions.clear();
-        promptLog.reset(); localRules = []; gateway.setMaskRules([]); behaviour.reset();
+        promptLog.reset(); localRules = []; gateway.setMaskRules([]); behaviour.reset(); h2KindsMirror = null;
         await adminOk('DELETE', '/demo/rules');
         await adminOk('PUT', '/demo/config', DEFAULT_SIDECAR_CONFIG);
         await adminOk('PUT', '/demo/fault', { mode: 'none', delayMs: 0 });

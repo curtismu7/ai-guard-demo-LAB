@@ -55,13 +55,15 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const ready = async () => { const user = userEvent.setup(); render(<App />); await screen.findByTestId("scenario-pick"); return user; };
-const openH2 = async (user) => { await user.click(screen.getByTestId("tab-h2")); await screen.findByTestId("numbers"); };
+const openKinds = async (user) => { await user.click(screen.getByTestId("tab-kinds")); await screen.findByTestId("numbers"); };
+const openRules = async (user) => { await user.click(screen.getByTestId("tab-rules")); await screen.findByTestId("rules-paste").catch(() => {}); };
+const openSeal = async (user) => { await user.click(screen.getByTestId("tab-seal")); };
 
-describe("H2 2026 release tab", () => {
+describe("Data protection tabs", () => {
   it("switching tabs never blanks the page", async () => {
     const user = await ready();
     for (let i = 0; i < 3; i += 1) {
-      await openH2(user);
+      await openKinds(user);
       expect(screen.getByTestId("h2-tab")).toBeVisible();
       expect(document.getElementById("panel-demo")).toHaveAttribute("hidden");
       await user.click(screen.getByTestId("tab-demo"));
@@ -72,12 +74,12 @@ describe("H2 2026 release tab", () => {
 
   it("changing the theme and resetting on either tab does not blank the page", async () => {
     const user = await ready();
-    await openH2(user);
+    await openKinds(user);
     await user.selectOptions(screen.getByTestId("theme-select"), "dark");
     expect(screen.getByTestId("numbers")).toBeInTheDocument();
     await user.click(screen.getByTestId("tab-demo"));
     await user.click(screen.getByTestId("reset"));
-    await user.click(screen.getByTestId("tab-h2"));
+    await user.click(screen.getByTestId("tab-kinds"));
     await screen.findByTestId("numbers");
     expect(calls.filter((c) => c.url === "/api/h2").length).toBeGreaterThanOrEqual(2);
   });
@@ -85,41 +87,43 @@ describe("H2 2026 release tab", () => {
   it("an API failure or a malformed payload shows a message or an error boundary, never a blank page; the tabs keep working", async () => {
     state.h2Status = 500;
     const user = await ready();
-    await user.click(screen.getByTestId("tab-h2"));
+    await user.click(screen.getByTestId("tab-kinds"));
     expect(await screen.findByTestId("h2-error")).toBeInTheDocument();
     expect(screen.getByTestId("tab-demo")).toBeInTheDocument();
     cleanup();
     state.h2Status = 200; state.h2 = { ...H2(), numbers: "oops", kinds: null, fields: 5, secretProofs: {}, whyItMatters: undefined };
-    const u2 = await ready(); await u2.click(screen.getByTestId("tab-h2"));
+    const u2 = await ready(); await u2.click(screen.getByTestId("tab-kinds"));
     expect(await screen.findByTestId("h2-tab")).toBeInTheDocument();
     cleanup();
     state.h2 = { ...H2(), numbers: [{ id: "x", label: { not: "text" }, ping: {}, app: {} }] }; // an object as a React child throws while rendering
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const u3 = await ready(); await u3.click(screen.getByTestId("tab-h2"));
+    const u3 = await ready(); await u3.click(screen.getByTestId("tab-kinds"));
     expect(await screen.findByTestId("boundary")).toHaveTextContent("could not be shown");
     expect(screen.getByTestId("tab-demo")).toBeVisible();
     await u3.click(screen.getByTestId("tab-demo"));
     expect(screen.getByTestId("scenario-pick")).toBeVisible();
-    await u3.click(screen.getByTestId("tab-h2"));
+    await u3.click(screen.getByTestId("tab-kinds"));
     expect(await screen.findByTestId("boundary")).toBeInTheDocument();
     console.error.mockRestore?.();
   });
 
   it("puts Ping's numbers beside the app's own and tags each; the app's figure is the one from the engine", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openKinds(user);
     const row = screen.getByTestId("num-pii-kinds");
     expect(within(row).getByText("23")).toBeInTheDocument();
     expect(within(row).getByText("4")).toBeInTheDocument();
     expect(within(row).getAllByText("deck claim").length).toBe(1);
     expect(within(row).getByText("lab-invented")).toBeInTheDocument();
     expect(screen.getByTestId("num-total-rules")).toHaveTextContent("411");
-    const claims = screen.getByTestId("claims");
-    for (const t of ["console swagger name (schema only)", "lab-invented", "lab reading", "deck claim", "measured (our note)"]) expect(within(claims).getByText(t)).toBeInTheDocument();
     expect(screen.getByTestId("why-aiguard")).toHaveTextContent("Challenge. c1");
+    // the claim-tags table lives on the Custom rules tab now
+    await user.click(screen.getByTestId("tab-rules"));
+    const claims = await screen.findByTestId("claims");
+    for (const tag of ["console swagger name (schema only)", "lab-invented", "lab reading", "deck claim", "measured (our note)"]) expect(within(claims).getByText(tag)).toBeInTheDocument();
   });
 
   it("each personal-data kind checkbox saves the new selection; the quick buttons set the original five, all, none", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openKinds(user);
     expect(screen.getByTestId("kinds-count")).toHaveTextContent("2 of 4 on");
     await user.click(screen.getByLabelText("Detect Kind es-dni"));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.body.sidecar?.piiKinds?.join() === "card,ssn,es-dni")).toBe(true));
@@ -136,7 +140,7 @@ describe("H2 2026 release tab", () => {
 
   it("shows the computed proofs per kind (valid found, near miss not) and flags a failed proof loudly", async () => {
     state.h2.kinds[2] = KIND("es-dni", { valid: { shown: "m", detected: false }, nearMiss: { shown: "n", detected: true } });
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openKinds(user);
     expect(screen.getByTestId("valid-card")).toHaveTextContent("found");
     expect(screen.getByTestId("near-card")).toHaveTextContent("not found");
     expect(screen.getByTestId("valid-es-dni")).toHaveTextContent("MISSED");
@@ -144,13 +148,13 @@ describe("H2 2026 release tab", () => {
   });
 
   it("the secrets rail switch saves rails.secrets and keeps the other rails", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openKinds(user);
     await user.click(screen.getByTestId("secrets-rail"));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.body.sidecar?.rails?.secrets === true && c.body.sidecar.rails.injection === true && c.body.sidecar.piiKinds.join() === "card,ssn")).toBe(true));
   });
 
   it("pasting rules sends the text unchanged and lists what was added; the examples fill the box", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openRules(user);
     await user.click(screen.getByTestId("rules-example"));
     const box = screen.getByLabelText(/Paste rules/);
     expect(box.value).toContain("[[rules]]");
@@ -161,7 +165,7 @@ describe("H2 2026 release tab", () => {
 
   it("one bad rule shows the whole paste refused, with the reasons, and nothing as added", async () => {
     state.putRules = () => json(400, { error: "bad_request", message: "the whole paste was refused: nothing was added", Errors: ["rule 3 (line 17): regex refused: nested quantifiers"] });
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openRules(user);
     await user.click(screen.getByTestId("rules-example-bad"));
     await user.click(screen.getByTestId("rules-paste"));
     const out = await screen.findByTestId("rules-refused");
@@ -172,7 +176,7 @@ describe("H2 2026 release tab", () => {
 
   it("the active rules table shows counts only, and Remove all my rules clears them", async () => {
     state.rules = { custom: [{ id: "cst-acme", description: "a ticket", category: "secrets", severity: "high", keywords: 1, entropy: 0, secretGroup: 0, allowlist: 0, patternChars: 13 }], limits: {} };
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openRules(user);
     const t = await screen.findByTestId("rules-table");
     expect(t).toHaveTextContent("cst-acme"); expect(t.textContent).not.toMatch(/regex|pattern/i);
     await user.click(screen.getByTestId("rules-clear"));
@@ -181,7 +185,7 @@ describe("H2 2026 release tab", () => {
   });
 
   it("Run my text sends the text, shows the decision and the findings, and says whether it was sealed", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openKinds(user);
     await user.type(document.getElementById("h2-text"), "ticket please");
     await user.click(screen.getByTestId("h2-run"));
     const rec = await screen.findByTestId("h2-recorded");
@@ -192,7 +196,7 @@ describe("H2 2026 release tab", () => {
   });
 
   it("every prompt-log setting is sent: Enabled, PublicKey, KeyID, Surfaces, IncludeResponses, MaxBytes", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openSeal(user);
     await user.click(screen.getByTestId("pl-enabled"));
     await user.type(screen.getByTestId("pl-public"), '{{"kty":"OKP"}');
     await user.type(screen.getByTestId("pl-kid"), "key-9");
@@ -205,14 +209,14 @@ describe("H2 2026 release tab", () => {
   });
 
   it("refused prompt-log settings are listed, as text", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openSeal(user);
     await user.type(screen.getByTestId("pl-kid"), "bad");
     await user.click(screen.getByTestId("pl-save"));
     expect(await screen.findByTestId("pl-errors")).toHaveTextContent("KeyID: must be a plain name");
   });
 
   it("makes a key pair in the page, saves only the public half, and the private half is never sent", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openSeal(user);
     await user.click(screen.getByTestId("pl-gen"));
     await waitFor(() => expect(screen.getByTestId("pl-keyring")).toHaveTextContent("key-1"));
     const pub = screen.getByTestId("pl-public").value;
@@ -223,13 +227,12 @@ describe("H2 2026 release tab", () => {
     const sent = JSON.stringify(calls.map((c) => c.body ?? null));
     expect(sent).not.toMatch(/"d":/);
     // the key survives a tab switch (it lives in the App, in memory)
-    await user.click(screen.getByTestId("tab-demo")); await user.click(screen.getByTestId("tab-h2"));
-    await screen.findByTestId("numbers");
-    expect(screen.getByTestId("pl-keyring")).toHaveTextContent("key-1");
+    await user.click(screen.getByTestId("tab-demo")); await user.click(screen.getByTestId("tab-seal"));
+    await waitFor(() => expect(screen.getByTestId("pl-keyring")).toHaveTextContent("key-1"));
   });
 
   it("opens a sealed record in the page with the key held there; a missing key says so; the text is shown as text", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openSeal(user);
     await user.click(screen.getByTestId("pl-gen"));
     await waitFor(() => expect(screen.getByTestId("pl-keyring")).toHaveTextContent("key-1"));
     const pub = JSON.parse(screen.getByTestId("pl-public").value);
@@ -238,7 +241,7 @@ describe("H2 2026 release tab", () => {
       { id: "pl-1", at: "2026-01-01T00:00:00.000Z", surface: "llm", outcome: "allow", blockedAt: null, categories: ["pii"], kid: "key-1", truncated: false, hasResponse: false, envelope: sealed("pl-1", "key-1", "<img src=x onerror=alert(1)> hello") },
       { id: "pl-2", at: "2026-01-01T00:00:00.000Z", surface: "a2a", outcome: "block", blockedAt: "request", categories: [], kid: "other", truncated: true, hasResponse: false, envelope: sealed("pl-2", "other", "x") },
     ] };
-    await user.type(document.getElementById("h2-text"), "x"); await user.click(screen.getByTestId("h2-run")); // a run reloads the record list
+    await user.type(document.getElementById("seal-text"), "x"); await user.click(screen.getByTestId("seal-run")); // a run reloads the record list
     const open1 = await screen.findByTestId("open-pl-1");
     await user.click(open1);
     const pre = await screen.findByTestId("opened-pl-1");
@@ -249,18 +252,18 @@ describe("H2 2026 release tab", () => {
   });
 
   it("a record sealed to another key cannot be opened with the loaded one", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openSeal(user);
     await user.click(screen.getByTestId("pl-gen"));
     await waitFor(() => expect(screen.getByTestId("pl-keyring")).toHaveTextContent("key-1"));
     const other = await generateKeyPair();
     state.pl = { ...PL0(), records: [{ id: "pl-1", at: "2026-01-01T00:00:00.000Z", surface: "llm", outcome: "allow", blockedAt: null, categories: [], kid: "key-1", truncated: false, hasResponse: false, envelope: sealRecord({ publicKey: parsePublicJwk(other.publicJwk), keyId: "key-1", recordId: "pl-1", plaintext: "x" }) }] };
-    await user.type(document.getElementById("h2-text"), "x"); await user.click(screen.getByTestId("h2-run"));
+    await user.type(document.getElementById("seal-text"), "x"); await user.click(screen.getByTestId("seal-run"));
     await user.click(await screen.findByTestId("open-pl-1"));
     expect(await screen.findByText(/cannot open this record/)).toBeInTheDocument();
   });
 
   it("Forget all keys empties the keyring", async () => {
-    const user = await ready(); await openH2(user);
+    const user = await ready(); await openSeal(user);
     await user.click(screen.getByTestId("pl-gen"));
     await waitFor(() => expect(screen.getByTestId("pl-keyring")).toHaveTextContent("key-1"));
     await user.click(screen.getByTestId("pl-forget"));
