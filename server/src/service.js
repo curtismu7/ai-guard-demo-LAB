@@ -6,6 +6,7 @@ import { createBehaviour } from './behaviour.js';
 import { CALLERS, listScenarios, scenarioById } from './scenarios.js';
 import { DEFAULT_GATEWAY_CONFIG, Invalid, SidecarDown as GatewaySidecarDown, createGateway, validateGatewayConfig, validateTimeout } from './gateway.js';
 import { DEFAULT_SIDECAR_CONFIG, FAULT_MODES } from './sidecar.js';
+import { hopsOf } from './hopsOf.js';
 import { STAND_IN_LIMITS, detectInjection, classify } from './detectors.js';
 import { safeSnippet } from './sidecar.js';
 import { PromptLogInvalid, createPromptLog } from './promptlog.js';
@@ -23,7 +24,7 @@ export class SidecarDown extends Error {}
 // A refusal that carries the list of reasons (a rejected rule paste, a rejected prompt-log setting).
 export class Refused extends Invalid { constructor(message, details, key) { super(message); this.details = details; this.key = key; } }
 
-export function createService({ sidecarUrl, fetchImpl, decisions = createDecisionLog(), workspace, registry = createRegistry() } = {}) {
+export function createService({ sidecarUrl, fetchImpl, decisions = createDecisionLog(), workspace, registry = createRegistry(), source = 'real' } = {}) {
   const gateway = createGateway({ sidecarUrl, fetchImpl, workspace });
   let config = structuredClone(DEFAULT_GATEWAY_CONFIG);
   const behaviour = createBehaviour();
@@ -35,6 +36,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
   // embedded sidecar's /demo/fault would have done. Serialised by the same run queue, so it cannot leak across runs.
   let localFault = null; let localFaultActive = false;
   let h2KindsMirror = null; // last known personal-data kinds selection (the sidecar may not answer /demo/config)
+  const sourceLabel = source; // 'mock' (embedded stand-in) or 'real' (external sidecar) — drives hop token treatment
   const faultedFetch = (baseFetch) => (url, init) => {
     if (!localFaultActive || !String(url).endsWith('/inspect')) return baseFetch(url, init);
     const { mode, delayMs } = localFault;
@@ -113,7 +115,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
       ...(behaviourLevel ? { behaviour: behaviourLevel } : {}),
     });
     const logged = promptLog.record({ surface: run.requestRole === 'a2a_message' ? 'a2a' : 'llm', requestText: run.requestText, upstreamText: run.upstreamText, caller: run.caller ?? null, result, categories });
-    return { ...entry, promptLog: logged.recorded ? { recorded: true, id: logged.record.id, kid: logged.record.kid } : { recorded: false, why: logged.why } };
+    return { ...entry, hops: hopsOf(entry, { mode: sourceLabel }), promptLog: logged.recorded ? { recorded: true, id: logged.record.id, kid: logged.record.kid } : { recorded: false, why: logged.why } };
   }
 
   const api = {
