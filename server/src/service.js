@@ -23,7 +23,7 @@ export class SidecarDown extends Error {}
 // A refusal that carries the list of reasons (a rejected rule paste, a rejected prompt-log setting).
 export class Refused extends Invalid { constructor(message, details, key) { super(message); this.details = details; this.key = key; } }
 
-export function createService({ sidecarUrl, fetchImpl, decisions = createDecisionLog(), workspace, registry = createRegistry() } = {}) {
+export function createService({ sidecarUrl, fetchImpl, decisions = createDecisionLog(), workspace, registry = createRegistry(), source = 'real' } = {}) {
   const gateway = createGateway({ sidecarUrl, fetchImpl, workspace });
   let config = structuredClone(DEFAULT_GATEWAY_CONFIG);
   const behaviour = createBehaviour();
@@ -35,6 +35,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
   // embedded sidecar's /demo/fault would have done. Serialised by the same run queue, so it cannot leak across runs.
   let localFault = null; let localFaultActive = false;
   let h2KindsMirror = null; // last known personal-data kinds selection (the sidecar may not answer /demo/config)
+  const sourceLabel = source; // 'mock' (embedded stand-in) or 'real' (external sidecar) — drives hop token treatment
   const faultedFetch = (baseFetch) => (url, init) => {
     if (!localFaultActive || !String(url).endsWith('/inspect')) return baseFetch(url, init);
     const { mode, delayMs } = localFault;

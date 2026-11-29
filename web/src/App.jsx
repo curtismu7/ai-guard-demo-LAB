@@ -28,6 +28,7 @@ import RulesTab from "./components/RulesTab.jsx";
 import SealedLogTab from "./components/SealedLogTab.jsx";
 import AppsTab from "./components/AppsTab.jsx";
 import RegistryTab from "./components/RegistryTab.jsx";
+import AgentRunTab from "./components/AgentRunTab.jsx";
 import StoryToggle, { storyKey, readView } from "./story/StoryToggle.jsx";
 import { getWorkspaceId } from "./lib/workspace.js";
 
@@ -39,7 +40,7 @@ const readTheme = () => {
   return "auto";
 };
 const MAX_TEXT = 4000;
-const TABS = [["demo", "Sidecar demo"], ["apps", "Agentic Apps"], ["registry", "Agent Registry"], ["kinds", "Data kinds"], ["rules", "Custom rules"], ["seal", "Sealed logging"]];
+const TABS = [["agent", "Agent run"], ["demo", "Sidecar demo"], ["apps", "Agentic Apps"], ["registry", "Agent Registry"], ["kinds", "Data kinds"], ["rules", "Custom rules"], ["seal", "Sealed logging"]];
 
 export default function App() {
   const [theme, setTheme] = useState(readTheme);
@@ -58,7 +59,11 @@ export default function App() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState(null);
-  const [tab, setTab] = useState("demo");
+  // Agent run is the first and default tab; an old hash (#demo and friends) still opens what it opened.
+  const [tab, setTab] = useState(() => {
+    const h = window.location.hash.replace("#", "");
+    return TABS.some(([id]) => id === h) ? h : "agent";
+  });
   // Private keys made in the H2 tab live here, in memory only, so switching tabs does not lose them. Never sent, stored or logged.
   const [keyring, setKeyring] = useState([]);
   const [apps, setApps] = useState([]);
@@ -201,7 +206,7 @@ export default function App() {
         </span>
         <nav className="shell-nav" aria-label="Views">
           {TABS.map(([id, label]) => (
-            <button key={id} type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)} data-testid={`tab-${id}`}>{label}</button>
+            <button key={id} type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); try { window.history.replaceState(null, "", id === "agent" ? "#" : `#${id}`); } catch { /* no history */ } }} data-testid={`tab-${id}`}>{label}</button>
           ))}
         </nav>
         <TopMenu
@@ -222,6 +227,13 @@ export default function App() {
       <main id="main" tabIndex={-1}>
         <SimulationBanner info={info} />
         <ReturnLink app="ai-guard-demo" />
+        <section id="panel-agent" aria-labelledby="tab-agent" hidden={tab !== "agent"}>
+          {tab === "agent" && (
+            <ErrorBoundary resetKey={`${tab}-agent`}>
+              <AgentRunTab scenarios={scenarios} theme={theme} onRan={refreshDecisions} resetKey={resetKey} />
+            </ErrorBoundary>
+          )}
+        </section>
         <section id="panel-demo" aria-labelledby="tab-demo" hidden={tab !== "demo"}>
         <ErrorBoundary resetKey={`${tab}-demo`}>
         <p className="lede">How an AI guard screens what agents send and receive. A mock gateway forwards text to a guardrail and applies its answer — pick a scenario, press Simulate, then change the thresholds or break the guardrail.</p>

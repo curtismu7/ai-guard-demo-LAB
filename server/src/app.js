@@ -205,8 +205,8 @@ export async function startHttpServer({ port = serverPort(), host = bindHost(), 
   }
   if (sidecarUrl) assertSidecarUrl(sidecarUrl, env);
   const embedded = await startSidecar({ port: embeddedPort }); // always: the Mock side
-  const mockService = given || createService({ sidecarUrl: embedded.url });
-  const realService = sidecarUrl ? createService({ sidecarUrl }) : null;
+  const mockService = given || createService({ sidecarUrl: embedded.url, source: 'mock' });
+  const realService = sidecarUrl ? createService({ sidecarUrl, source: 'real' }) : null;
   const service = realService ?? mockService;
   const probe = async () => { try { return (await service.gateway.admin('GET', '/health')).status === 200; } catch { return false; } };
   const health = createHealth({ env, probe });
