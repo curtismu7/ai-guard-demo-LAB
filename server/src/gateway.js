@@ -9,6 +9,9 @@ import { revealText } from './sanitize.js';
 import { severityRank } from './detectors.js';
 import { assertSidecarUrl } from './safety.js';
 import { SIDECAR_WORKSPACE_HEADER, safeSnippet } from './sidecar.js';
+
+// Admin calls that cannot reach the sidecar report the same error kind the service maps to 503.
+export class SidecarDown extends Error {}
 import { WORKSPACE_RE } from './workspaces.js';
 
 export const THRESHOLD_LEVELS = ['low', 'medium', 'high', 'none'];
@@ -141,9 +144,11 @@ export function createGateway({ sidecarUrl, fetchImpl = globalThis.fetch, worksp
   const wsHeaders = workspace === undefined ? {} : { [SIDECAR_WORKSPACE_HEADER]: workspace };
   // The visitor's own pasted rules (compiled), so text shown back is masked by them too. Set by the service after a paste.
   let maskRules = [];
+  // Swappable fetch (the service's fault injector replaces it for a run); admin calls always use the original.
+  let currentFetch = fetchImpl;
 
   async function inspectStage(stage, unit, policy) {
-    const call = await callSidecar(base, [unit], policy.timeoutMs, fetchImpl, wsHeaders, maskRules);
+    const call = await callSidecar(base, [unit], policy.timeoutMs, currentFetch, wsHeaders, maskRules);
     const d = decide(call, policy);
     // What the teaching viewer shows: the request body as sent, and the answer in contract shape. Both are display
     // copies: text is masked and made inert, the sidecar answer was sanitised by callSidecar.
@@ -185,15 +190,18 @@ export function createGateway({ sidecarUrl, fetchImpl = globalThis.fetch, worksp
 
   // Admin calls to the sidecar's /demo endpoints, over the same loopback HTTP.
   async function admin(method, path, body) {
-    const res = await fetchImpl(`${base}${path}`, {
-      method, redirect: 'error', signal: AbortSignal.timeout(2000),
-      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...wsHeaders },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let res;
+    try {
+      res = await fetch(`${base}${path}`, {
+        method, redirect: 'error', signal: AbortSignal.timeout(2000),
+        headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...wsHeaders },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch { throw new SidecarDown('the sidecar is not reachable'); }
     const text = await readBounded(res);
     let json = null; try { json = JSON.parse(text); } catch { /* not json */ }
     return { status: res.status, json };
   }
 
-  return { base, run, admin, setMaskRules: (r) => { maskRules = r; } };
+  return { base, run, admin, setMaskRules: (r) => { maskRules = r; }, setFetchImpl: (f) => { currentFetch = f; } };
 }
