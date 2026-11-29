@@ -6,6 +6,7 @@ import { createBehaviour } from './behaviour.js';
 import { CALLERS, listScenarios, scenarioById } from './scenarios.js';
 import { DEFAULT_GATEWAY_CONFIG, Invalid, SidecarDown as GatewaySidecarDown, createGateway, validateGatewayConfig, validateTimeout } from './gateway.js';
 import { DEFAULT_SIDECAR_CONFIG, FAULT_MODES } from './sidecar.js';
+import { hopsOf } from './hopsOf.js';
 import { STAND_IN_LIMITS, detectInjection, classify } from './detectors.js';
 import { safeSnippet } from './sidecar.js';
 import { PromptLogInvalid, createPromptLog } from './promptlog.js';
@@ -114,7 +115,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
       ...(behaviourLevel ? { behaviour: behaviourLevel } : {}),
     });
     const logged = promptLog.record({ surface: run.requestRole === 'a2a_message' ? 'a2a' : 'llm', requestText: run.requestText, upstreamText: run.upstreamText, caller: run.caller ?? null, result, categories });
-    return { ...entry, promptLog: logged.recorded ? { recorded: true, id: logged.record.id, kid: logged.record.kid } : { recorded: false, why: logged.why } };
+    return { ...entry, hops: hopsOf(entry, { mode: sourceLabel }), promptLog: logged.recorded ? { recorded: true, id: logged.record.id, kid: logged.record.kid } : { recorded: false, why: logged.why } };
   }
 
   const api = {
