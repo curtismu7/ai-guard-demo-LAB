@@ -293,7 +293,7 @@ export default function App() {
             {result.runs.length > 1 && (
               <div className="tabs" role="group" aria-label="Runs in this scenario">
                 {result.runs.map((r, i) => (
-                  <button key={r.id} type="button" className={`btn ${i === activeRun ? "primary" : ""}`} aria-pressed={i === activeRun} onClick={() => setActiveRun(i)}>{r.label}</button>
+                  <button key={r.id} type="button" className="btn" aria-pressed={i === activeRun} onClick={() => setActiveRun(i)}>{r.label}</button>
                 ))}
               </div>
             )}
