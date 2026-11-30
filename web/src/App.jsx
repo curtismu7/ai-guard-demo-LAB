@@ -23,9 +23,12 @@ import Inert from "./components/Inert.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
-import H2Tab from "./components/H2Tab.jsx";
+import KindsTab from "./components/KindsTab.jsx";
+import RulesTab from "./components/RulesTab.jsx";
+import SealedLogTab from "./components/SealedLogTab.jsx";
 import AppsTab from "./components/AppsTab.jsx";
 import RegistryTab from "./components/RegistryTab.jsx";
+import AgentRunTab from "./components/AgentRunTab.jsx";
 import StoryToggle, { storyKey, readView } from "./story/StoryToggle.jsx";
 import { getWorkspaceId } from "./lib/workspace.js";
 
@@ -43,7 +46,7 @@ const readTheme = () => {
   return "auto";
 };
 const MAX_TEXT = 4000;
-const TABS = [["demo", "Sidecar demo"], ["apps", "Agentic Apps"], ["registry", "Agent Registry"], ["h2", "H2 2026 release"]];
+const TABS = [["agent", "Agent run"], ["demo", "Sidecar demo"], ["apps", "Agentic Apps"], ["registry", "Agent Registry"], ["kinds", "Data kinds"], ["rules", "Custom rules"], ["seal", "Sealed logging"]];
 
 export default function App() {
   const [theme, setTheme] = useState(readTheme);
@@ -62,7 +65,11 @@ export default function App() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState(null);
-  const [tab, setTab] = useState("demo");
+  // Agent run is the first and default tab; an old hash (#demo and friends) still opens what it opened.
+  const [tab, setTab] = useState(() => {
+    const h = window.location.hash.replace("#", "");
+    return TABS.some(([id]) => id === h) ? h : "agent";
+  });
   // Private keys made in the H2 tab live here, in memory only, so switching tabs does not lose them. Never sent, stored or logged.
   const [keyring, setKeyring] = useState([]);
   const [apps, setApps] = useState([]);
@@ -205,7 +212,7 @@ export default function App() {
         </span>
         <nav className="shell-nav" aria-label="Views">
           {TABS.map(([id, label]) => (
-            <button key={id} type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)} data-testid={`tab-${id}`}>{label}</button>
+            <button key={id} type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); try { window.history.replaceState(null, "", id === "agent" ? "#" : `#${id}`); } catch { /* no history */ } }} data-testid={`tab-${id}`}>{label}</button>
           ))}
         </nav>
         <TopMenu
@@ -225,6 +232,13 @@ export default function App() {
       </header>
       <main id="main" tabIndex={-1}>
         <ReturnLink app="ai-guard-demo" />
+        <section id="panel-agent" aria-labelledby="tab-agent" hidden={tab !== "agent"}>
+          {tab === "agent" && (
+            <ErrorBoundary resetKey={`${tab}-agent`}>
+              <AgentRunTab scenarios={scenarios} theme={theme} onRan={refreshDecisions} resetKey={resetKey} />
+            </ErrorBoundary>
+          )}
+        </section>
         <section id="panel-demo" aria-labelledby="tab-demo" hidden={tab !== "demo"}>
         <ErrorBoundary resetKey={`${tab}-demo`}>
         <p className="lede">How an AI guard screens what agents send and receive. A mock gateway forwards text to a guardrail and applies its answer — pick a scenario, press Simulate, then change the thresholds or break the guardrail.</p>
@@ -334,10 +348,24 @@ export default function App() {
             </ErrorBoundary>
           )}
         </section>
-        <section id="panel-h2" aria-labelledby="tab-h2" hidden={tab !== "h2"}>
-          {tab === "h2" && (
-            <ErrorBoundary resetKey={`${tab}-h2`}>
-              <H2Tab config={config} onPiiKinds={onPiiKinds} onSecretsRail={onSecretsRail} thresholds={thresholds} failClosed={failClosed} keyring={keyring} setKeyring={setKeyring} resetKey={resetKey} onRan={refreshDecisions} />
+        <section id="panel-kinds" aria-labelledby="tab-kinds" hidden={tab !== "kinds"}>
+          {tab === "kinds" && (
+            <ErrorBoundary resetKey={`${tab}-kinds`}>
+              <KindsTab config={config} onPiiKinds={onPiiKinds} onSecretsRail={onSecretsRail} thresholds={thresholds} failClosed={failClosed} resetKey={resetKey} onRan={refreshDecisions} />
+            </ErrorBoundary>
+          )}
+        </section>
+        <section id="panel-rules" aria-labelledby="tab-rules" hidden={tab !== "rules"}>
+          {tab === "rules" && (
+            <ErrorBoundary resetKey={`${tab}-rules`}>
+              <RulesTab resetKey={resetKey} />
+            </ErrorBoundary>
+          )}
+        </section>
+        <section id="panel-seal" aria-labelledby="tab-seal" hidden={tab !== "seal"}>
+          {tab === "seal" && (
+            <ErrorBoundary resetKey={`${tab}-seal`}>
+              <SealedLogTab thresholds={thresholds} failClosed={failClosed} keyring={keyring} setKeyring={setKeyring} resetKey={resetKey} onRan={refreshDecisions} />
             </ErrorBoundary>
           )}
         </section>

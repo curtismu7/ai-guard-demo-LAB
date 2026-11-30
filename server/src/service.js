@@ -4,8 +4,9 @@ import { createDecisionLog } from './decisions.js';
 import { complianceFor } from './compliance.js';
 import { createBehaviour } from './behaviour.js';
 import { CALLERS, listScenarios, scenarioById } from './scenarios.js';
-import { DEFAULT_GATEWAY_CONFIG, Invalid, createGateway, validateGatewayConfig, validateTimeout } from './gateway.js';
-import { DEFAULT_SIDECAR_CONFIG } from './sidecar.js';
+import { DEFAULT_GATEWAY_CONFIG, Invalid, SidecarDown as GatewaySidecarDown, createGateway, validateGatewayConfig, validateTimeout } from './gateway.js';
+import { DEFAULT_SIDECAR_CONFIG, FAULT_MODES } from './sidecar.js';
+import { hopsOf } from './hopsOf.js';
 import { STAND_IN_LIMITS, detectInjection, classify } from './detectors.js';
 import { safeSnippet } from './sidecar.js';
 import { PromptLogInvalid, createPromptLog } from './promptlog.js';
@@ -23,12 +24,32 @@ export class SidecarDown extends Error {}
 // A refusal that carries the list of reasons (a rejected rule paste, a rejected prompt-log setting).
 export class Refused extends Invalid { constructor(message, details, key) { super(message); this.details = details; this.key = key; } }
 
-export function createService({ sidecarUrl, fetchImpl, decisions = createDecisionLog(), workspace, registry = createRegistry() } = {}) {
+export function createService({ sidecarUrl, fetchImpl, decisions = createDecisionLog(), workspace, registry = createRegistry(), source = 'real' } = {}) {
   const gateway = createGateway({ sidecarUrl, fetchImpl, workspace });
   let config = structuredClone(DEFAULT_GATEWAY_CONFIG);
   const behaviour = createBehaviour();
   const promptLog = createPromptLog();
   let localRules = []; // compiled copy of the pasted rules, used only to mask text shown back (the sidecar keeps its own)
+
+  // In-process fault injection (Real mode, where the sidecar has no /demo endpoints): wraps the gateway's own
+  // fetchImpl so /inspect answers 502, hangs past any timeout, or answers after delayMs — exactly what the
+  // embedded sidecar's /demo/fault would have done. Serialised by the same run queue, so it cannot leak across runs.
+  let localFault = null; let localFaultActive = false;
+  let h2KindsMirror = null; // last known personal-data kinds selection (the sidecar may not answer /demo/config)
+  const sourceLabel = source; // 'mock' (embedded stand-in) or 'real' (external sidecar) — drives hop token treatment
+  const faultedFetch = (baseFetch) => (url, init) => {
+    if (!localFaultActive || !String(url).endsWith('/inspect')) return baseFetch(url, init);
+    const { mode, delayMs } = localFault;
+    // The caller's AbortController (its gateway timeout) must keep working through the fault.
+    if (init?.signal?.aborted) return Promise.reject(init.signal.reason ?? new Error('aborted'));
+    const abortPromise = new Promise((_, reject) => { if (init?.signal) init.signal.addEventListener('abort', () => reject(init.signal.reason ?? new Error('aborted')), { once: true }); });
+    if (mode === 'error') return Promise.resolve(new Response(JSON.stringify({ error: 'injected_502' }), { status: 502, headers: { 'content-type': 'application/json' } }));
+    if (mode === 'timeout') return Promise.race([new Promise(() => {}), abortPromise]); // hang until the caller aborts
+    return Promise.race([new Promise((resolve) => setTimeout(() => resolve(baseFetch(url, init)), delayMs || 0)), abortPromise]);
+  };
+  gateway.setFetchImpl?.(faultedFetch(fetchImpl ?? ((url, init) => fetch(url, init))));
+  const applyLocalFault = (f) => { localFault = f; localFaultActive = f.mode !== 'none'; };
+  const clearLocalFault = () => { localFaultActive = false; };
 
   // One run at a time (faults and config are shared state); at most MAX_QUEUE waiting or running.
   let chain = Promise.resolve(); let pending = 0;
@@ -60,15 +81,23 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
   async function executeRun(run, meta) {
     const policy = policyFor(run);
     let restore = null;
-    if (run.fault) {
-      restore = (await adminOk('GET', '/demo/fault')).fault;
-      await adminOk('PUT', '/demo/fault', run.fault);
+    if (run.fault && !localFaultActive) {
+      // Real mode: the external sidecar has no /demo/fault admin endpoint, so the fault is applied in-process —
+      // a fault wrapper around the fetch the gateway uses (502, hang, delay), what /demo/fault would have done.
+      try {
+        restore = (await adminOk('GET', '/demo/fault')).fault;
+        await adminOk('PUT', '/demo/fault', run.fault);
+      } catch (e) {
+        if (!(e instanceof SidecarDown) || !/404 on \/demo\/fault/.test(e.message)) throw e;
+        applyLocalFault(run.fault);
+      }
     }
     let result;
     try {
       result = await gateway.run({ requestText: run.requestText, requestRole: run.requestRole, upstreamText: run.upstreamText, policy });
     } finally {
       if (restore) await adminOk('PUT', '/demo/fault', restore).catch(() => {});
+      if (localFaultActive) clearLocalFault();
     }
     const expectationMet = run.expect ? ['outcome', 'blockedAt', 'reason'].every((k) => result[k] === run.expect[k]) : null;
     // Model-based second layer (deck claim, informs only): the stand-in's own label scores beside the sidecar's
@@ -86,7 +115,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
       ...(behaviourLevel ? { behaviour: behaviourLevel } : {}),
     });
     const logged = promptLog.record({ surface: run.requestRole === 'a2a_message' ? 'a2a' : 'llm', requestText: run.requestText, upstreamText: run.upstreamText, caller: run.caller ?? null, result, categories });
-    return { ...entry, promptLog: logged.recorded ? { recorded: true, id: logged.record.id, kid: logged.record.kid } : { recorded: false, why: logged.why } };
+    return { ...entry, hops: hopsOf(entry, { mode: sourceLabel }), promptLog: logged.recorded ? { recorded: true, id: logged.record.id, kid: logged.record.kid } : { recorded: false, why: logged.why } };
   }
 
   const api = {
@@ -112,19 +141,36 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
         if (r.status !== 200) throw new SidecarDown(`the sidecar answered ${r.status}`);
       }
       if (g) config = g;
+      if (body.sidecar?.piiKinds) h2KindsMirror = body.sidecar.piiKinds;
       return api.getFullConfig();
       });
     },
 
     putFault(fault) {
       return enqueue(async () => {
-      const r = await gateway.admin('PUT', '/demo/fault', fault).catch(() => { throw new SidecarDown('the sidecar is not reachable'); });
-      if (r.status === 400) throw new Invalid(String(r.json?.message ?? 'invalid fault').slice(0, 200));
-      if (r.status !== 200) throw new SidecarDown(`the sidecar answered ${r.status}`);
-      return r.json;
+      try {
+        const r = await gateway.admin('PUT', '/demo/fault', fault).catch((ex) => { throw ex instanceof GatewaySidecarDown ? new SidecarDown(ex.message) : ex; });
+        if (r.status === 400) throw new Invalid(String(r.json?.message ?? 'invalid fault').slice(0, 200));
+        if (r.status !== 200) throw new SidecarDown(`the sidecar answered ${r.status} on /demo/fault`);
+        applyLocalFault({ mode: 'none', delayMs: 0 }); // the sidecar owns the fault now
+        return r.json;
+      } catch (e) {
+        // Real mode only: the sidecar ANSWERED 404 on /demo/fault (a Real-mode sidecar), so the fault is
+        // applied in-process. A sidecar that is not reachable at all must stay SidecarDown (503).
+        if (!(e instanceof SidecarDown) || !/answered 404 on \/demo\/fault/.test(e.message)) throw e;
+        if (!FAULT_MODES.includes(fault?.mode)) throw new Invalid(`mode must be one of ${FAULT_MODES.join(', ')}`);
+        applyLocalFault(fault);
+        return { fault, modes: FAULT_MODES };
+      }
       });
     },
-    getFault: () => adminOk('GET', '/demo/fault'),
+    getFault: async () => {
+      try { return await adminOk('GET', '/demo/fault'); }
+      catch (e) {
+        if (!(e instanceof SidecarDown) || !/demo\/fault|404/.test(e.message)) throw e;
+        return { fault: localFaultActive ? { ...localFault } : { mode: 'none', delayMs: 0 }, modes: FAULT_MODES, real: true };
+      }
+    },
 
     listScenarios,
 
@@ -223,7 +269,17 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
         return { ok: true };
       });
     },
-    async h2() { return h2Overview((await adminOk('GET', '/demo/config')).config.piiKinds ?? LEGACY_KINDS); },
+    async h2() {
+      // The kinds selection lives on the sidecar, but a Real-mode sidecar has no /demo/config (it answers 403
+      // on the control endpoints), and an unreachable sidecar must not take the tab down. Keep a mirror of the
+      // last known kinds; fall back to the original five.
+      let kinds = h2KindsMirror;
+      if (kinds === null) {
+        try { kinds = (await adminOk('GET', '/demo/config')).config.piiKinds ?? LEGACY_KINDS; h2KindsMirror = kinds; }
+        catch { kinds = LEGACY_KINDS; }
+      }
+      return h2Overview(kinds);
+    },
     promptLogView: () => promptLog.view(),
     putPromptLog(body) {
       return enqueue(async () => {
@@ -236,7 +292,7 @@ export function createService({ sidecarUrl, fetchImpl, decisions = createDecisio
       return enqueue(async () => {
         config = structuredClone(DEFAULT_GATEWAY_CONFIG);
         decisions.clear();
-        promptLog.reset(); localRules = []; gateway.setMaskRules([]); behaviour.reset();
+        promptLog.reset(); localRules = []; gateway.setMaskRules([]); behaviour.reset(); h2KindsMirror = null;
         await adminOk('DELETE', '/demo/rules');
         await adminOk('PUT', '/demo/config', DEFAULT_SIDECAR_CONFIG);
         await adminOk('PUT', '/demo/fault', { mode: 'none', delayMs: 0 });

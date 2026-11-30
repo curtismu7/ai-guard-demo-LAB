@@ -54,7 +54,12 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const ready = async () => { render(<App />); await screen.findByTestId("scenario-pick"); };
+const ready = async () => {
+  render(<App />);
+  await screen.findByTestId("scenario-pick");
+};
+// Agent run is the default tab; tests that exercise the Sidecar demo start by opening it.
+const openDemo = async (user) => { await user.click(screen.getByTestId("tab-demo")); await screen.findByTestId("scenario-pick"); };
 
 describe("App", () => {
   it("opens on the MOCK modal in the local demo, with no old banner, and Got it closes it for the session", async () => {
@@ -166,6 +171,7 @@ describe("App", () => {
   it("shows Mock pressed and Real disabled in the hosted build", async () => {
     INFO = { mode: "se-mock", hosted: true, banner: "HOSTED SIMULATION: every decision here is synthetic.", source: "mock", realAvailable: false, realReason: "The hosted build is Mock only." };
     await ready();
+    const user2 = userEvent.setup(); await openDemo(user2);
     expect(screen.getByTestId("mode-select").value).toBe("mock");
     expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true);
     expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toHaveAttribute("title", "The hosted build is Mock only.");
@@ -175,6 +181,7 @@ describe("App", () => {
   it("runs a scenario and shows the exact /inspect exchange, findings and decision", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     await user.selectOptions(screen.getByTestId("scenario-pick"), screen.getByRole("option", { name: "Direct prompt injection" }));
     await user.click(screen.getByRole("button", { name: "Run scenario" }));
     const ex = await screen.findByTestId("exchange-request");
@@ -189,6 +196,7 @@ describe("App", () => {
   it("each /inspect pane has a Form | JSON toggle and the choice applies to every pane", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     await user.selectOptions(screen.getByTestId("scenario-pick"), screen.getByRole("option", { name: "Direct prompt injection" }));
     await user.click(screen.getByRole("button", { name: "Run scenario" }));
     const ex = await screen.findByTestId("exchange-request");
@@ -206,6 +214,7 @@ describe("App", () => {
   it("moving a threshold slider flips the decision live and saves it", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     await user.selectOptions(screen.getByTestId("scenario-pick"), screen.getByRole("option", { name: "Direct prompt injection" }));
     await user.click(screen.getByRole("button", { name: "Run scenario" }));
     await screen.findByTestId("verdict-request");
@@ -233,6 +242,7 @@ describe("App", () => {
   it("the fault injector sends the chosen mode", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     await user.click(screen.getByLabelText("502 error"));
     await waitFor(() => expect(screen.getByTestId("fault-state")).toHaveTextContent("returning 502"));
     expect(calls.find((c) => c.url === "/api/fault" && c.method === "PUT").body).toEqual({ mode: "error", delayMs: 0 });
@@ -254,6 +264,7 @@ describe("App", () => {
     hostile.stages[0].evaluations[0].messages = ["<b>bold</b> [U+202E] trick"];
     runs["direct-injection"] = [hostile];
     await ready();
+    await openDemo(user);
     await user.selectOptions(screen.getByTestId("scenario-pick"), screen.getByRole("option", { name: "Direct prompt injection" }));
     await user.click(screen.getByRole("button", { name: "Run scenario" }));
     const ex = await screen.findByTestId("exchange-request");
@@ -268,6 +279,7 @@ describe("App", () => {
   it("custom text goes out as JSON with only the fields it needs", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     await user.type(screen.getByLabelText("Prompt sent by the client"), "hello");
     await user.click(screen.getByRole("button", { name: "Run my text" }));
     await screen.findByTestId("exchange-request");
@@ -295,6 +307,7 @@ describe("App", () => {
   it("scrollable tables are keyboard-focusable named regions, and the custom text boxes force left-to-right", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     expect(document.getElementById("custom-text")).toHaveAttribute("dir", "ltr");
     expect(document.getElementById("custom-reply")).toHaveAttribute("dir", "ltr");
     await user.selectOptions(screen.getByTestId("scenario-pick"), screen.getByRole("option", { name: "Direct prompt injection" }));
@@ -319,6 +332,7 @@ describe("App", () => {
 it("the sanitize switch saves, and a sanitized run shows SANITIZE with before/after", async () => {
   const user = userEvent.setup();
   await ready();
+  await openDemo(user);
   await user.selectOptions(screen.getByTestId("sanitize-mode"), "on");
   await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.url === "/api/config" && c.body.gateway.sanitizeMode === "on")).toBe(true));
   runs["benign"] = [{ label: "Allowed", outcome: "sanitize", blockedAt: null, reason: "sanitized_before_forward", sanitized: { at: "request", before: "SSN ***-**-6789", after: "SSN [masked:pii]" }, stages: [{ stage: "request", unit: { role: "user_prompt", direction: "request", chars: 20, text: "hello" }, sidecar: { ok: true, status: 200, latencyMs: 5, error: null }, decision: "allow", alert: true, evaluations: [{ category: "pii", severity: "high", index: 0, messages: [], contents: [], threshold: "none", blocks: false }] }, { stage: "upstream", skipped: false, chars: 3, sanitized: true, before: "before", after: "after" }, { stage: "response", skipped: true }], policy: { ...POLICY, sanitizeMode: "on" } }];
@@ -332,6 +346,7 @@ it("the sanitize switch saves, and a sanitized run shows SANITIZE with before/af
 it("the governance cards show the second layer, compliance tags and the behaviour level", async () => {
   const user = userEvent.setup();
   await ready();
+  await openDemo(user);
   await user.selectOptions(screen.getByTestId("scenario-pick"), screen.getByRole("option", { name: "Direct prompt injection" }));
   await user.click(screen.getByRole("button", { name: "Run scenario" }));
   await screen.findByTestId("recorded");
