@@ -21,7 +21,7 @@ p { margin: .4rem 0; }
 .shell-nav { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
 .shell-nav button { min-height: 0; padding: 4px 12px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--on-box); font-size: .85rem; font-weight: 500; }
 .shell-nav button:hover { border-color: var(--on-box); }
-.shell-nav button[aria-current="page"] { background: var(--accent-gradient); color: var(--on-accent); font-weight: 600; }
+.shell-nav button[aria-current="page"] { background: var(--surface-2); color: var(--text); font-weight: 700; box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--accent) 70%, #fff); }
 .shell-bar .shell-right { margin-left: auto; } /* TopMenu renders .top-menu.shell-right; its own layout stays */
 @media (max-width: 600px) { .shell-bar { padding: 10px 16px; } .shell-nav { order: 3; flex-basis: 100%; } }
 main { max-width: 2200px; margin: 0 auto; padding: 16px; }
@@ -144,7 +144,7 @@ td .verdict, .recorded .verdict, .live .verdict { margin-left: 0; }
 .stack .badges { gap: 4px; }
 .mode-toggle { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
 .mode-toggle button { border: 0; border-radius: 0; padding: 3px 12px; background: var(--surface-2); color: var(--text); font-size: 0.85rem; cursor: default; }
-.mode-toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.mode-toggle button[aria-pressed="true"] { --accent-line: var(--accent); background: var(--surface-2); color: var(--text); font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent-line); border-color: var(--text); }
 .mode-toggle button:disabled { opacity: 0.6; }
 
 /* Presenter mode: the chrome steps back and the text grows. */

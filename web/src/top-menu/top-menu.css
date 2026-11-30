@@ -78,9 +78,12 @@
 .top-menu a.shelf-link { vertical-align: middle; align-self: center; }
 
 .top-menu button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
+  --accent-line: var(--accent);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: var(--w-bold, 700);
+  box-shadow: inset 0 -3px 0 var(--accent-line);
+  border-color: var(--text);
 }
 
 .top-menu button:disabled {
@@ -99,10 +102,11 @@
 
 /* Mock/Real stands out: accent-filled select. */
 .top-menu select.top-menu__mode {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent-deep, var(--accent));
-  font-weight: 700;
+  /* final-ui spec section 5: Mode is a neutral control, not a red fill */
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+  font-weight: var(--w-semi, 600);
 }
 
 .top-menu select.top-menu__mode:hover {
