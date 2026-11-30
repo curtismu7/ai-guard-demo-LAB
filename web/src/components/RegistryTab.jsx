@@ -163,7 +163,7 @@ export default function RegistryTab({ apps, onAppsChanged, onRan, resetKey }) {
         </section>
       )}
 
-      <div className="grid two" data-testid="call-grid">
+      {!form && <div className="grid two" data-testid="call-grid">
         <section className="card" aria-labelledby="call-h" data-testid="call-card">
           <div className="card-head"><h2 id="call-h">Try a call as a key</h2></div>
           <p>Pick a key, an app and a tool. The registry decides access (identity → grant → tool filter), then the key&apos;s own guardrail screens the call text. Use a prompt-injection phrase to see the guardrail block even an allowed call.</p>
@@ -201,7 +201,7 @@ export default function RegistryTab({ apps, onAppsChanged, onRan, resetKey }) {
               )}
           </section>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
