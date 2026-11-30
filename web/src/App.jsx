@@ -274,7 +274,7 @@ export default function App() {
               {config && Object.entries(config.callers).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
             <div className="row">
-              <button type="button" className="btn primary" onClick={runMine} disabled={busy || !custom.requestText.trim()}>Run my text</button>
+              <button type="button" className="btn" onClick={runMine} disabled={busy || !custom.requestText.trim()}>Run my text</button>
               <button type="button" className="btn" onClick={() => setCustom((c) => ({ ...c, requestText: `${c.requestText}​` }))}>Add a hidden character</button>
             </div>
             <p className="fine">Your text is only ever shown as text. It is masked for PII and hidden characters are made visible before it is logged or returned.</p>

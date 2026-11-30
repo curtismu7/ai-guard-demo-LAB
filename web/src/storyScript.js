@@ -21,6 +21,16 @@ export const STEPS = [
   { key: 'stand_in', type: 'bubble', trigger: 'load', target: '#panel-demo .card:has(#custom-reply)', prefer: 'below' },
   { key: 'log', type: 'bubble', trigger: 'load', target: '#panel-demo .card:has(table), #panel-demo .log', prefer: 'above' },
 
+  // ---- the Agent run tab (the shared agent interface over the same runs)
+  { key: 'agent_tab', type: 'bubble', tab: 'agent', trigger: 'load', target: '[data-testid=evidence-column]', prefer: 'above' },
+  { key: 'agent_refused', type: 'bubble', tab: 'agent', trigger: 'run-done', target: '[data-testid=decision]', prefer: 'above' },
+
+  // ---- the Data kinds / Custom rules / Sealed logging tabs
+  { key: 'kinds_intro', type: 'slide', trigger: 'load' },
+  { key: 'kinds', type: 'bubble', tab: 'kinds', trigger: 'load', target: '[data-testid=numbers]', prefer: 'above' },
+  { key: 'rules', type: 'bubble', tab: 'rules', trigger: 'load', target: '[data-testid=rules-example]', prefer: 'above' },
+  { key: 'seal', type: 'bubble', tab: 'seal', trigger: 'load', target: '[data-testid=pl-keyring]', prefer: 'above' },
+
   // ---- the Agentic Apps tab
   { key: 'apps_intro', type: 'slide', trigger: 'load' },
   { key: 'apps_route', type: 'bubble', tab: 'apps', trigger: 'load', target: '[data-testid=app-route-airline]', prefer: 'right' },
