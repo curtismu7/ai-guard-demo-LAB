@@ -21,7 +21,7 @@ import Log from "./components/Log.jsx";
 import { SecondLayer, Compliance, Behaviour } from "./components/Governance.jsx";
 import Inert from "./components/Inert.jsx";
 import TalkTrack from "./components/TalkTrack.jsx";
-import SimulationBanner from "./components/SimulationBanner.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import KindsTab from "./components/KindsTab.jsx";
 import RulesTab from "./components/RulesTab.jsx";
@@ -34,6 +34,12 @@ import { getWorkspaceId } from "./lib/workspace.js";
 
 const THEME_KEY = "ai-guard-theme";
 const STORY_PREFIX = "ai-guard-demo";
+// The Real-or-mock modal's lines (it replaced the long simulation banner). Hosted is Mock only, so it has its own Mock line; until /api/info answers, or if it fails, the mode is not known and nothing shows (mode={null}).
+const MODE_LINES = {
+  mock: "Everything on this page is simulated: a mock gateway and a deterministic keyword stand-in for the detector, not a real classifier. No tenant, no network, no credentials; the one exception is the optional PingOne Protect check, which shows a real risk result only if you configure it.",
+  hosted: "Hosted and simulated: every decision here is synthetic and the detector is a keyword stand-in. Your workspace is private to this browser tab and held in memory only.",
+  real: "Calls go to the external sidecar set by AI_GUARD_SIDECAR_URL, and the findings come from it. The gateway, its keys and the scenarios are still this demo's; the try-a-call pane also shows a PingOne Protect behavioral-risk evaluation when the lab is configured for it.",
+};
 const StoryRoot = React.lazy(() => import("./StoryRoot.jsx"));
 const readTheme = () => {
   try { const t = localStorage.getItem(THEME_KEY); if (t === "dark" || t === "light" || t === "auto") return t; } catch { /* storage blocked */ }
@@ -225,7 +231,6 @@ export default function App() {
         </TopMenu>
       </header>
       <main id="main" tabIndex={-1}>
-        <SimulationBanner info={info} />
         <ReturnLink app="ai-guard-demo" />
         <section id="panel-agent" aria-labelledby="tab-agent" hidden={tab !== "agent"}>
           {tab === "agent" && (
@@ -365,6 +370,7 @@ export default function App() {
           )}
         </section>
       </main>
+      <ModeModal mode={info ? (info.source === "real" && !info.hosted ? "real" : "mock") : null} lines={{ mock: info?.hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: MODE_LINES.real }} suppress={storyOn} storageKey="ai-guard-mode" />
       {storyOn ? (
         <React.Suspense fallback={null}>
           <StoryRoot mode={info?.source === "real" ? "real" : "mock"} ready={!!info} onExit={leaveStory} prefix={STORY_PREFIX} />
