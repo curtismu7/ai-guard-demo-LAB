@@ -125,7 +125,7 @@ export default function RegistryTab({ apps, onAppsChanged, onRan, resetKey }) {
       <p className="sr-only" role="status" aria-live="polite">{status}</p>
 
       <div className="row" style={{ marginBottom: "0.75rem" }}>
-        <button type="button" className="btn primary" data-testid="add-key" onClick={() => setForm({ mode: "add", initial: { name: "", custodian: "alice.example", scopes: ["mcp"], provider: null, allowedModels: [], apps: [], tools: [], guardrail: BLANK_GUARDRAIL } })}>Add Agent (key)</button>
+        <button type="button" className="btn" data-testid="add-key" onClick={() => setForm({ mode: "add", initial: { name: "", custodian: "alice.example", scopes: ["mcp"], provider: null, allowedModels: [], apps: [], tools: [], guardrail: BLANK_GUARDRAIL } })}>Add Agent (key)</button>
       </div>
 
       {form && <KeyForm initial={form.initial} apps={apps} submitLabel={form.mode === "edit" ? "Save changes" : "Create key"} onCancel={() => setForm(null)} onSubmit={saveKey} />}
