@@ -140,6 +140,81 @@ Every run lands here: caller, policy, outcome and reason. Reset clears it and re
 
 ---
 
+---
+
+# Step: agent_tab
+
+## Title
+The agent run, hop by hop
+
+## Text
+The Agent run tab plays one call through the guard as evidence: the check, the forward, the verdict. The same hops the diagram draws, with the gateway's own JSON behind every step.
+
+---
+
+# Step: agent_refused
+
+## Title
+A refused run says why
+
+## Text
+Run the direct injection here and the banner says REFUSED: the check hop carries the finding, the upstream hop is listed as not in this path, and the reply is the gateway's own words.
+
+---
+
+# Slide: kinds_intro
+
+## Title
+Data kinds and secrets
+
+## Lead
+The release's detection claims, tried on this app's own small engine. Nothing here was measured on a Ping tenant.
+
+## Column A: The deck says
+- Personal-data kinds grow from 5 to 23
+- Secret detectors ship maintained
+- Content is inspected in and out
+
+## Column B: This app ships
+- A handful of kinds you can switch
+- Gitleaks-format rules pasted by you
+- The same inspect contract, both directions
+
+## Verdict
+Claims to try, not a benchmark: every number names where it came from.
+
+---
+
+# Step: kinds
+
+## Title
+From 5 kinds to more
+
+## Text
+The deck says 23 personal-data kinds; this engine ships a handful you can switch on and off. Each kind shows a live proof: a value it found, and a near miss it missed.
+
+---
+
+# Step: rules
+
+## Title
+Your own formats paste in
+
+## Text
+Custom rules take gitleaks-format rules. One bad rule refuses the whole paste and nothing is added; patterns are never shown back.
+
+---
+
+# Step: seal
+
+## Title
+Sealed to your key
+
+## Text
+Prompt logging seals each run to an X25519 public key the page holds. The server has no decrypt code and refuses a private half; you open a record with the key that lives in memory only.
+
+---
+
 # Slide: apps_intro
 
 ## Title

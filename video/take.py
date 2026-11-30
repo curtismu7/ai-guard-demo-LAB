@@ -46,7 +46,7 @@ def log(*a):
 
 # TOTAL: the numbered caption bubbles of this take (slides are not numbered). Bubbles whose target is absent
 # are skipped, and each skip is logged; the take checks the count at the end (the video's 1 to N must be gapless).
-TOTAL = 13
+TOTAL = 18
 ASSETS = Path(__file__).parent / "assets"
 
 def clip_window(first, last, delay=0.05, tail=0.8):
@@ -185,11 +185,9 @@ def main():
 
         def run_scenario(sid, wait_ms=6000):
             page.evaluate("() => window.__cm.clear()")
-            sel = f'input[name=scenario][value={sid}]'
-            page.locator(sel).first.click(timeout=8000, force=True)
-            page.wait_for_timeout(200)
-            if not page.locator(sel).first.is_checked():
-                raise RuntimeError(f"scenario {sid} could not be selected")
+            tab("demo")
+            page.wait_for_selector("[data-testid=scenario-pick]", state="visible", timeout=10000)
+            page.select_option("[data-testid=scenario-pick]", sid)
             page.wait_for_timeout(300)
             page.locator('#panel-demo button', has_text="Run scenario").first.click()
             page.wait_for_selector("[data-testid=result]", timeout=30000)
@@ -242,6 +240,35 @@ def main():
             bubble("thresholds", "#panel-demo input[type=range]", prefer="above")
             page.evaluate("() => window.__cm.clear()")
             bubble("log", "#panel-demo .card:has(table)", prefer="above")
+            page.evaluate("() => window.__cm.clear()")
+
+            # ---- the Agent run tab: the shared agent interface over the same runs
+            tab("agent")
+            page.wait_for_selector("[data-testid=evidence-column]", timeout=10000)
+            bubble("agent_tab", "[data-testid=evidence-column]", prefer="above")
+            page.evaluate("() => window.__cm.clear()")
+            page.locator('[data-testid=wtt] button', has_text="Direct prompt injection").first.click()
+            page.wait_for_selector("[data-testid=decision]", timeout=30000)
+            page.wait_for_timeout(6000 if not REHEARSE else 400)
+            skip_btn = page.locator("[data-testid=skip-reveal]")
+            if skip_btn.count() and skip_btn.is_visible(): skip_btn.click()
+            page.wait_for_timeout(600 if not REHEARSE else 200)
+            dec = page.inner_text("[data-testid=decision]")
+            log("agent run direct-injection ->", dec[:60])
+            if "DENY" not in dec and "REFUSED" not in dec: raise RuntimeError("the agent run did not refuse")
+            bubble("agent_refused", "[data-testid=decision]", prefer="above")
+            page.evaluate("() => window.__cm.clear()")
+
+            # ---- the Data kinds / Custom rules / Sealed logging tabs
+            show_slide(SLIDES["kinds_intro"], extra=2.0, name="kinds_intro")
+            tab("kinds")
+            bubble("kinds", "[data-testid=numbers]", prefer="above")
+            page.evaluate("() => window.__cm.clear()")
+            tab("rules")
+            bubble("rules", "[data-testid=rules-example]", prefer="above")
+            page.evaluate("() => window.__cm.clear()")
+            tab("seal")
+            bubble("seal", "[data-testid=pl-keyring]", prefer="above")
             page.evaluate("() => window.__cm.clear()")
 
             # ---- the Agentic Apps tab
