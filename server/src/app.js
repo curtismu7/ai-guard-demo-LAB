@@ -129,7 +129,10 @@ export function createApp({ service, realService = null, workspaces = null, mode
       },
     };
     const out = await modelPermit('api.anthropic.com', () => chatTurn({ message: b.message, history: b.history }, { env, envPrefix: 'AI_GUARD', runTool, system: `You are the AI Guard Demo presenter agent. Use the run_guard_scenario tool for scenarios. Quote only returned outcomes and evidence. Scenario names: ${scenarios.map((s) => `${s.id}: ${s.title}`).join('; ')}` }));
-    return res.json({ mode: 'real', ...out });
+    // The shared Real loop returns tool evidence in steps[].run. Expose the first completed scenario
+    // in the same result path as Mock chat, so the existing evidence and decision refresh work alike.
+    const result = out.steps?.find((s) => s?.kind === 'tool' && Array.isArray(s.run?.runs))?.run;
+    return res.json({ mode: 'real', ...out, ...(result ? { result } : {}) });
   }));
 
   // Story wording (shared pattern): one file, re-read when it changes, never a server path in the answer.

@@ -10,8 +10,14 @@ import { createHost, buildSteps } from "./storyWiring.js";
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 
+function StoryState({ story, onChange }) {
+  useEffect(() => { onChange(story.state()); return story.subscribe(onChange); }, [story, onChange]);
+  return null;
+}
+
 export default function StoryRoot({ mode, ready = true, onExit, prefix = "ai-guard-demo" }) {
   const [story, setStory] = useState(null);
+  const [storyState, setStoryState] = useState(null);
   const [error, setError] = useState("");
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -64,5 +70,5 @@ export default function StoryRoot({ mode, ready = true, onExit, prefix = "ai-gua
       </div>
     );
   }
-  return story ? <StoryBar story={story} mock={mode === "mock"} /> : null;
+  return story ? <div data-story-key={storyState?.key ?? undefined} data-story-status={storyState?.status ?? undefined}><StoryState story={story} onChange={setStoryState} /><StoryBar story={story} mock={mode === "mock"} /></div> : null;
 }

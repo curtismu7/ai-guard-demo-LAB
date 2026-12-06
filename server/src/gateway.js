@@ -13,6 +13,7 @@ import { SIDECAR_WORKSPACE_HEADER, safeSnippet } from './sidecar.js';
 // Admin calls that cannot reach the sidecar report the same error kind the service maps to 503.
 export class SidecarDown extends Error {}
 import { WORKSPACE_RE } from './workspaces.js';
+import { withModelPermit } from './modelNetguard.js';
 
 export const THRESHOLD_LEVELS = ['low', 'medium', 'high', 'none'];
 export const CATEGORIES = ['prompt_injection', 'jailbreak', 'pii'];
@@ -140,6 +141,11 @@ export function decide(call, policy) {
 // that visitor's fault and config separate. Omitted in the local demo, where there is one sidecar state.
 export function createGateway({ sidecarUrl, fetchImpl = globalThis.fetch, workspace } = {}) {
   const base = assertSidecarUrl(sidecarUrl, undefined);
+  const host = new URL(base).hostname;
+  // The pre-existing opt-in is checked by assertSidecarUrl at construction. Only its documented
+  // Docker host gets a permit, and only for the duration of one /inspect or admin call.
+  const permittedHost = host === 'host.docker.internal' && process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR === '1' ? host : null;
+  const sidecarCall = (fn) => permittedHost ? withModelPermit(permittedHost, fn) : fn();
   if (workspace !== undefined && !WORKSPACE_RE.test(workspace)) throw new Error('invalid workspace id');
   const wsHeaders = workspace === undefined ? {} : { [SIDECAR_WORKSPACE_HEADER]: workspace };
   // The visitor's own pasted rules (compiled), so text shown back is masked by them too. Set by the service after a paste.
@@ -148,7 +154,7 @@ export function createGateway({ sidecarUrl, fetchImpl = globalThis.fetch, worksp
   let currentFetch = fetchImpl;
 
   async function inspectStage(stage, unit, policy) {
-    const call = await callSidecar(base, [unit], policy.timeoutMs, currentFetch, wsHeaders, maskRules);
+    const call = await sidecarCall(() => callSidecar(base, [unit], policy.timeoutMs, currentFetch, wsHeaders, maskRules));
     const d = decide(call, policy);
     // What the teaching viewer shows: the request body as sent, and the answer in contract shape. Both are display
     // copies: text is masked and made inert, the sidecar answer was sanitised by callSidecar.
@@ -192,11 +198,11 @@ export function createGateway({ sidecarUrl, fetchImpl = globalThis.fetch, worksp
   async function admin(method, path, body) {
     let res;
     try {
-      res = await fetch(`${base}${path}`, {
+      res = await sidecarCall(() => fetch(`${base}${path}`, {
         method, redirect: 'error', signal: AbortSignal.timeout(2000),
         headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...wsHeaders },
         body: body === undefined ? undefined : JSON.stringify(body),
-      });
+      }));
     } catch { throw new SidecarDown('the sidecar is not reachable'); }
     const text = await readBounded(res);
     let json = null; try { json = JSON.parse(text); } catch { /* not json */ }

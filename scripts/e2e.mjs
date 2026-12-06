@@ -379,6 +379,32 @@ try {
   check((await page.getByTestId('story-bar').count()) === 1, 'Story starts and Next advances without leaving the app');
   await page.getByTestId('story-exit').click();
   await page.getByTestId('story-bar').waitFor({ state: 'detached' });
+  await page.getByTestId('reset').click();
+  await page.getByTestId('story-toggle-story').first().click();
+  const storySteps = ['opening', 'sample_note', 'intro', 'pick', 'run', 'exchange', 'thresholds', 'fail_closed', 'stand_in', 'log', 'agent_tab'];
+  for (const key of storySteps) {
+    if (key !== 'opening' && key !== 'exchange') await page.getByTestId('story-next').click();
+    await page.waitForSelector(`[data-story-key="${key}"][data-story-status="showing"]`, { state: 'attached', timeout: 15000 });
+    if (key === 'run') await page.getByTestId('story-play').click();
+    if (key === 'exchange' && await page.getByTestId('story-pause').count()) await page.getByTestId('story-pause').click();
+  }
+  await page.getByTestId('story-play').click();
+  await page.waitForSelector('[data-story-key="agent_refused"][data-story-status="showing"]', { state: 'attached', timeout: 15000 });
+  check((await page.locator('.story-bub h3').innerText()).includes('A refused run says why'), 'Story reaches the agent_refused caption');
+  await page.getByTestId('chat-run').waitFor();
+  await page.locator('.story-hl').waitFor();
+  check(/REFUSED|DENY/.test(await page.getByTestId('verdict-banner').innerText()), 'agent_refused displays the actual chat verdict');
+  check((await page.getByTestId('chat-run').innerText()).includes('REFUSED'), 'Story drives the same direct-injection chat run');
+  check((await page.getByTestId('chat-msg-you').innerText()).includes('Direct prompt injection'), 'Story presses the direct-injection starter, not the benign first chip');
+  await finishHops();
+  await page.locator('[data-testid="evpanel"] .sq-row').first().click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="step-detail"]')?.textContent.includes('What happened'));
+  const refusedEvidence = await page.getByTestId('step-detail').innerText();
+  const rawInspect = refusedEvidence.includes('"method": "POST"') && refusedEvidence.includes('"url": "/inspect"');
+  check(refusedEvidence.includes('prompt_injection') && refusedEvidence.includes('threshold') && rawInspect, 'agent_refused reveals the actual threshold evidence and raw inspect exchange');
+  await shot('agent-story-refused');
+  await page.getByTestId('story-exit').click();
+  await page.getByTestId('story-bar').waitFor({ state: 'detached' });
   check((await page.getByTestId('story-toggle-demo').first().getAttribute('aria-pressed')) === 'true', 'Story exit restores the Demo toggle');
   await page.getByTestId('presenter').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="presenter"]').getAttribute('aria-pressed') === 'true');

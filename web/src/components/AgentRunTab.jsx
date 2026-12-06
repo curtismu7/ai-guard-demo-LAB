@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ChatPanel from "../chat-agent/ChatPanel.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
@@ -17,8 +17,11 @@ export default function AgentRunTab({ scenarios, mode = "mock", onRan, resetKey 
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState(null);
+  const [hasConversation, setHasConversation] = useState(false);
+  const [restoreBusyInput, setRestoreBusyInput] = useState("");
   const [meta, setMeta] = useState(() => ({ mode, agent: { configured: null } }));
   const generation = useRef(0);
+  const restorePending = useRef(false);
   const initialRender = useRef(true);
   const agentRef = useRef(null);
   const live = useRevealedHops({ hops: result?.runs?.[0]?.hops ?? [], runKey });
@@ -29,31 +32,56 @@ export default function AgentRunTab({ scenarios, mode = "mock", onRan, resetKey 
     api.getChatMeta().then((m) => { if (alive) setMeta(m); }).catch(() => { if (alive) setMeta({ mode, agent: { configured: null } }); });
     return () => { alive = false; };
   }, [mode]);
+  useLayoutEffect(() => {
+    if (restorePending.current) {
+      restorePending.current = false;
+      const input = agentRef.current?.querySelector('[data-testid="chat-input"]');
+      if (input && input.value !== restoreBusyInput) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, restoreBusyInput);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        if (input.value !== restoreBusyInput) { restorePending.current = true; return; }
+      }
+      setRestoreBusyInput("");
+    }
+  }, [busy, restoreBusyInput]);
   useEffect(() => {
     if (initialRender.current) { initialRender.current = false; return; }
     generation.current += 1;
-    setResult(null); setRunKey((k) => k + 1); setReply(null); setBusy(false); busyRef.current = false; setSelected(null); setPickedPrompt("");
+    setResult(null); setRunKey((k) => k + 1); setReply(null); setHasConversation(false); setBusy(false); busyRef.current = false; setSelected(null); setPickedPrompt("");
   }, [mode, resetKey]);
 
   const ask = async (text, history = []) => {
-    if (busyRef.current) return { error: true, text: "The agent is already running a scenario." };
+    if (busyRef.current) {
+      // The pinned panel clears an overlapping draft. Its DOM value is authoritative and its
+      // disabled submit control is not; preserve the draft instead of discarding the visitor's words.
+      const input = agentRef.current?.querySelector('[data-testid="chat-input"]');
+      input?.setAttribute("value", String(text));
+      restorePending.current = true;
+      return { error: true, text: "The agent is already running a scenario.", restore: true };
+    }
     busyRef.current = true;
     const myGen = generation.current;
-    setBusy(true); setSelected(null);
+    setBusy(true); setSelected(null); setHasConversation(true);
+    window.dispatchEvent(new CustomEvent("aidemo:run-start"));
+    let ok = false;
     try {
       const out = await api.askAgent(text, history);
       if (generation.current !== myGen) return { cleared: true, text: "The run was cleared by Reset." };
-      const res = out.result;
-      if (res) {
+      // Accept both normalized Mock/Real responses and the shared loop's steps[].run shape.
+      const res = out.result ?? out.steps?.find((s) => s?.kind === "tool" && Array.isArray(s.run?.runs))?.run;
+      if (res?.runs?.[0]) {
         const r = res.runs[0];
         setResult(res); setRunKey((k) => k + 1);
         setReply({ outcome: r.outcome === "block" ? "DENY" : r.outcome === "sanitize" ? "HOLD" : "PERMIT", text: out.reply });
-        onRan?.();
+        await onRan?.(); ok = true;
       } else setReply({ outcome: null, text: out.reply, noVerdict: true });
+      // A non-scenario reply is not a guardrail run; never satisfy Story's run-done trigger with it.
+      if (ok) window.dispatchEvent(new CustomEvent("aidemo:run-end", { detail: { ok: true } }));
       return { ...out, text: out.reply };
     } catch (e) {
       if (generation.current !== myGen) return { cleared: true, text: "The run was cleared by Reset." };
       setReply({ outcome: null, text: e?.message || "The run failed.", error: true });
+      window.dispatchEvent(new CustomEvent("aidemo:run-end", { detail: { ok: false } }));
       return { error: true, text: e?.message || "The run failed." };
     } finally { if (generation.current === myGen) { busyRef.current = false; setBusy(false); } }
   };
@@ -62,6 +90,7 @@ export default function AgentRunTab({ scenarios, mode = "mock", onRan, resetKey 
     <AgentRunLayout
       agent={<div ref={agentRef} className="agentcol lab-chat" aria-label="Guard agent" data-testid="agent-column">
         <header className="agentcol__head"><span className="avatar avatar--agent" aria-hidden="true">AG</span><p className="agentcol__who"><b>Guard agent</b> acting for the gateway's guardrail</p></header>
+        {!hasConversation && <div className="chat-agent__msg chat-agent__msg--agent lab-chat__greeting" data-testid="chat-greeting"><span className="chat-agent__who">Agent</span><div className="chat-agent__body"><p>Hi — ask me to run a scenario, such as a benign request or direct injection, and I’ll show the gateway’s evidence.</p></div></div>}
         {nowOf(live) && <p className="agentcol__now" data-testid="now-line">{nowOf(live).text}</p>}
         <ChatPanel key={`${mode}-${resetKey}`} mode={mode} meta={meta} starters={scenarios.map((s) => s.title)} onSend={ask}
           note={{ mock: "SIMULATED agent. No model is called: it maps your words to a scenario, runs the same guardrail engine, and quotes the result and its evidence.", real: "REAL agent. Messages use the configured model; each scenario runs the configured sidecar and returns its own evidence." }} />

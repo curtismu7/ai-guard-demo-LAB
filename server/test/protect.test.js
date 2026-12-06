@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ProtectClient, protectConfig, protectEvaluate } from '../src/protect.js';
+import { installModelNetguard, isAllowed } from '../src/modelNetguard.js';
 
 const CFG = { PINGONE_PROTECT_ENV_ID: 'env-1', PINGONE_PROTECT_WORKER_CLIENT_ID: 'cid', PINGONE_PROTECT_WORKER_SECRET: 'sec', PINGONE_PROTECT_REGION: 'com' };
 const res = (ok, data) => ({ ok, status: ok ? 200 : 400, json: async () => data });
@@ -70,4 +71,26 @@ test('token cache: second evaluate within expiry reuses the token (one token cal
   const c = new ProtectClient(CFG, { fetchImpl: f });
   await c.evaluate({}); await c.evaluate({});
   assert.equal(tokenCalls, 1);
+});
+
+test('a configured Protect evaluation obtains token and risk under the process netguard, then releases both hosts', async () => {
+  const guard = installModelNetguard();
+  const transport = globalThis.fetch;
+  const hosts = [];
+  globalThis.fetch = async (url, init) => {
+    // Stub the two endpoints without contacting a tenant; assert the installed guard admits this call boundary.
+    const host = new URL(url).hostname;
+    if (!isAllowed(host)) throw new Error(`network blocked: ${host}`);
+    hosts.push(host);
+    return String(url).includes('/as/token')
+      ? res(true, { access_token: 'tok', expires_in: 3600 })
+      : { ok: true, status: 201, json: async () => ({ result: { level: 'LOW', score: 5 }, details: {} }) };
+  };
+  try {
+    const out = await protectEvaluate(new ProtectClient(protectConfig(CFG)), { ip: '192.0.2.1', userAgent: 'stub', userId: 'agent.example' });
+    assert.equal(out.riskLevel, 'LOW');
+    assert.deepEqual(hosts, ['auth.pingone.com', 'api.pingone.com']);
+    assert.equal(isAllowed('auth.pingone.com'), false);
+    assert.equal(isAllowed('api.pingone.com'), false);
+  } finally { globalThis.fetch = transport; guard.restore(); }
 });

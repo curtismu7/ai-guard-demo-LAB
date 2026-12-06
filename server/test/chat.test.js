@@ -11,6 +11,22 @@ after(() => srv.close());
 const post = (body) => request(port, 'POST', '/api/chat', { body });
 const get = (path) => request(port, 'GET', path);
 
+test('Real chat normalizes one tool run into the same evidence result consumed by the UI', async () => {
+  const app = createApp({ realService: { listScenarios: () => [], runScenario: async () => null }, env: { AI_GUARD_ANTHROPIC_API_KEY: 'test-only-not-a-key' }, chatTurn: async () => ({
+    reply: 'The gateway allowed this request.',
+    steps: [{ kind: 'tool', args: { scenario: 'benign' }, run: { scenario: 'benign', title: 'Benign prompt', runs: [{ outcome: 'allow', reason: 'no_findings', stages: [] }] } }],
+  }) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const r = await request(server.address().port, 'POST', '/api/chat', { body: { message: 'run benign' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.result.scenario, 'benign');
+    assert.equal(r.json.result.runs[0].outcome, 'allow');
+    assert.equal(r.json.steps[0].run.runs[0].outcome, 'allow');
+  } finally { await new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); }); }
+});
+
 test('Mock chat runs the scenario engine and metadata never exposes a key', async () => {
   const meta = await get('/api/chat/meta');
   assert.equal(meta.status, 200); assert.equal(meta.json.mode, 'mock');

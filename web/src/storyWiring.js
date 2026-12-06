@@ -56,6 +56,7 @@ export function createHost({ win = window, doc = document, mode = () => 'mock', 
       input.dispatchEvent(new win.Event('input', { bubbles: true }));
     },
     send(step) {
+      if (step.key === 'agent_tab') return click([...doc.querySelectorAll('[data-testid=chat-starter]')].find((el) => /direct prompt injection/i.test(text(el))));
       if (step.prompt && step.prompt.press) {
         // A press on a <select> opens the picker instead of running; the call flow is driven by the wiring's callFlow below.
         const el = q(step.prompt.press);

@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App.jsx";
+import { hopsOf } from "../../server/src/hopsOf.js";
 import { setJsonView } from "./components/JsonPane.jsx";
 import { POLICY, benignRun, injectionRun, outageRun } from "./test/fixtures.js";
 
@@ -39,6 +40,54 @@ const ready = async () => { window.location.hash = ""; render(<App />); await sc
 const chatCalls = () => vi.mocked(fetch).mock.calls.filter(([url, init]) => url === "/api/chat" && init?.method === "POST");
 
 describe("Guard-agent chat", () => {
+  it("starts with a lab-owned greeting without altering transcript history", async () => {
+    await ready();
+    expect(screen.getByTestId("chat-greeting")).toHaveTextContent(/Agent.*direct injection|direct injection.*Agent/i);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Benign prompt" }));
+    await screen.findByTestId("chat-run");
+    expect(JSON.parse(chatCalls()[0][1].body)).toEqual({ message: "Benign prompt", history: [] });
+  });
+  it("normalizes a Real tool result into evidence and refreshes the decision log", async () => {
+    const base = globalThis.fetch;
+    const decisions = [{ count: 0, decisions: [] }, { count: 1, decisions: [{ id: "d1" }] }];
+    let decisionReads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      if (url === "/api/chat") {
+        const run = { ...benignRun(), hops: hopsOf(benignRun(), { mode: "real" }) };
+        return { ok: true, status: 200, json: async () => ({ mode: "real", reply: "The gateway allowed the benign prompt.", steps: [{ kind: "tool", args: { scenario: "benign" }, run: { scenario: "benign", title: "Benign prompt", runs: [run] } }] }) };
+      }
+      if (url === "/api/decisions") return { ok: true, status: 200, json: async () => decisions[Math.min(decisionReads++, 1)] };
+      return base(url, init);
+    }));
+    await ready();
+    const before = chatCalls().length;
+    const readsBefore = decisionReads;
+    await userEvent.setup().type(screen.getByTestId("chat-input"), "run a benign request");
+    await userEvent.setup().click(screen.getByTestId("chat-send"));
+    expect(await screen.findByTestId("verdict-banner")).toHaveTextContent(/ALLOWED|PERMIT/);
+    await waitFor(() => expect(screen.getByTestId("step-detail")).toHaveTextContent(/No findings/));
+    expect(decisionReads).toBeGreaterThan(readsBefore);
+    expect(chatCalls().length).toBe(before + 1);
+  });
+  it("does not erase a second distinct typed prompt rejected while a run is busy", async () => {
+    const base = globalThis.fetch;
+    let release; const gate = new Promise((r) => { release = r; });
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      if (url === "/api/chat") { await gate; return base(url, init); }
+      return base(url, init);
+    }));
+    const user = userEvent.setup(); await ready();
+    await user.click(screen.getByRole("button", { name: "Benign prompt" }));
+    await waitFor(() => expect(chatCalls()).toHaveLength(1));
+    const form = screen.getByTestId("chat-input").closest("form");
+    fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "a distinct unsent prompt" } });
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt"));
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt"));
+    expect(chatCalls()).toHaveLength(1);
+    release(); await screen.findByTestId("chat-run");
+    expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt");
+  });
   it("Agent run stays default and old hashes still open", async () => {
     const user = userEvent.setup(); await ready();
     for (const id of ["demo", "apps", "registry", "kinds", "rules", "seal"]) { await user.click(screen.getByTestId(`tab-${id}`)); expect(screen.getByTestId(`tab-${id}`)).toHaveAttribute("aria-current", "page"); }
@@ -49,6 +98,17 @@ describe("Guard-agent chat", () => {
     expect(screen.queryByRole("button", { name: /^Run/ })).toBeNull();
     expect(screen.getByTestId("chat-input")).toBeInTheDocument(); expect(screen.getByTestId("chat-send")).toHaveTextContent("Send");
     expect(screen.getAllByTestId("chat-starter")).toHaveLength(3); expect(screen.getByTestId("all-prompts")).toBeInTheDocument();
+  });
+  it("announces the same run lifecycle used by Story's run-done trigger", async () => {
+    const events = [];
+    const start = () => events.push("start");
+    const end = (e) => events.push(`end:${e.detail.ok}`);
+    window.addEventListener("aidemo:run-start", start); window.addEventListener("aidemo:run-end", end);
+    const user = userEvent.setup(); await ready();
+    await user.click(screen.getByRole("button", { name: "Direct prompt injection" }));
+    await screen.findByTestId("chat-run");
+    expect(events).toEqual(["start", "end:true"]);
+    window.removeEventListener("aidemo:run-start", start); window.removeEventListener("aidemo:run-end", end);
   });
   it("typed text shows the visitor's exact words, runs /api/chat and reveals exact evidence", async () => {
     const user = userEvent.setup(); await ready();
