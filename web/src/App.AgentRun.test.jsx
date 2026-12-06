@@ -82,11 +82,66 @@ describe("Guard-agent chat", () => {
     const form = screen.getByTestId("chat-input").closest("form");
     fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "a distinct unsent prompt" } });
     await waitFor(() => expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt"));
-    fireEvent.submit(form);
-    await waitFor(() => expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt"));
+    expect(screen.getByTestId("chat-input")).toBeDisabled();
+    expect(screen.getByTestId("chat-send")).toBeDisabled();
+    form.requestSubmit();
     expect(chatCalls()).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt"));
     release(); await screen.findByTestId("chat-run");
     expect(screen.getByTestId("chat-input")).toHaveValue("a distinct unsent prompt");
+  });
+  it("maps two Real-shaped turns of the pinned panel transcript into ordered shared chat history", async () => {
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      if (url === "/api/chat/meta") return { ok: true, status: 200, json: async () => ({ mode: "real", agent: { configured: true } }) };
+      if (url === "/api/chat") {
+        const body = JSON.parse(init.body);
+        const run = { ...benignRun(), hops: hopsOf(benignRun(), { mode: "real" }) };
+        return { ok: true, status: 200, json: async () => ({ mode: "real", reply: "The gateway allowed the previous request.", run: { ok: true, headline: "ALLOWED" }, steps: [{ kind: "tool", args: { scenario: "benign" }, run: { scenario: "benign", title: "Benign prompt", runs: [run] } }] }) };
+      }
+      return base(url, init);
+    }));
+    const user = userEvent.setup(); await ready();
+    await user.type(screen.getByTestId("chat-input"), "please run Benign prompt first");
+    await user.click(screen.getByTestId("chat-send"));
+    await screen.findByTestId("chat-run");
+    await user.type(screen.getByTestId("chat-input"), "now run Direct prompt injection");
+    await user.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(chatCalls()).toHaveLength(2));
+    const bodies = chatCalls().map(([, init]) => JSON.parse(init.body));
+    expect(bodies[0]).toEqual({ message: "please run Benign prompt first", history: [] });
+    expect(bodies[1]).toEqual({
+      message: "now run Direct prompt injection",
+      history: [
+        { role: "user", text: "please run Benign prompt first" },
+        { role: "assistant", text: "The gateway allowed the previous request." },
+      ],
+    });
+    const shared = (await import("../../server/src/chatAgent.js")).clipHistory(bodies[1].history);
+    expect(shared).toEqual([
+      { role: "user", content: [{ type: "text", text: "please run Benign prompt first" }] },
+      { role: "assistant", content: [{ type: "text", text: "The gateway allowed the previous request." }] },
+    ]);
+  });
+  it("omits failed replies rather than treating them as model history", async () => {
+    const base = globalThis.fetch;
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+      if (url === "/api/chat" && fail) return { ok: false, status: 503, json: async () => ({ message: "Unavailable; no key exposed." }) };
+      return base(url, init);
+    }));
+    const user = userEvent.setup(); await ready();
+    await user.type(screen.getByTestId("chat-input"), "please run Benign prompt"); await user.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(screen.getAllByTestId("chat-msg-agent").at(-1)).toHaveClass("chat-agent__error"));
+    fail = false;
+    await user.type(screen.getByTestId("chat-input"), "try Benign prompt again"); await user.click(screen.getByTestId("chat-send"));
+    await waitFor(() => expect(chatCalls()).toHaveLength(2));
+    expect(JSON.parse(chatCalls()[1][1].body)).toEqual({ message: "try Benign prompt again", history: [{ role: "user", text: "please run Benign prompt" }] });
+  });
+  it("the adapter has no redundant busy recovery that can erase a visitor draft", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const code = await readFile("src/components/AgentRunTab.jsx", "utf8");
+    expect(code).not.toMatch(/restoreBusyInput|restorePending|restore:\s*true/);
   });
   it("Agent run stays default and old hashes still open", async () => {
     const user = userEvent.setup(); await ready();
