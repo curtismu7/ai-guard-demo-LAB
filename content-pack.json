@@ -110,12 +110,12 @@
     {
       "id": "why-aiguard",
       "term": "Why it matters: AIGuard (deck slide 53)",
-      "definition": "Ping claims. Challenge: Authorization cannot see content: an agent following hidden instructions can exfiltrate data within policy. Technical: Content inspected in and out across MCP, A2A, LLM and coding-agent traffic; deterministic rules add no availability dependency. Business: A fraction of the cost of one incident; framework-mapped evidence for AI governance sign-off."
+      "definition": "Ping release claim, from the deck's value panels. Challenge: Authorization cannot see content: an agent following hidden instructions can exfiltrate data within policy. Technical: Content inspected in and out across MCP, A2A, LLM and coding-agent traffic; deterministic rules add no availability dependency. Business: A fraction of the cost of one incident; framework-mapped evidence for AI governance sign-off."
     },
     {
       "id": "why-prompt-logging",
       "term": "Why it matters: Prompt Logging (deck slide 50)",
-      "definition": "Ping claims. Challenge: Retaining prompts is what investigations need and what teams refuse to hand a vendor. Technical: Content sealed to your public key, decrypted only in your console session; Privilege never holds the private half. Business: Forensic retention becomes acceptable to security and legal."
+      "definition": "Ping release claim, from the deck's value panels. Challenge: Retaining prompts is what investigations need and what teams refuse to hand a vendor. Technical: Content sealed to your public key, decrypted only in your console session; Privilege never holds the private half. Business: Forensic retention becomes acceptable to security and legal."
     }
   ],
   "sources": [],
@@ -242,11 +242,11 @@
     {
       "id": "S01",
       "title": "The gateway sends text",
-      "say": "The text units of an agent or LLM request, and later of the response, go to the sidecar's /inspect."
+      "say": "The text units of an agent or LLM request, and later of the response, go to the AI guard for screening."
     },
     {
       "id": "S02",
-      "title": "The sidecar answers with findings",
+      "title": "The guard answers with findings",
       "say": "Each finding has a category, a severity and the index of the unit it is about. An empty list means allow."
     },
     {
@@ -256,7 +256,7 @@
     },
     {
       "id": "S04",
-      "title": "If the sidecar fails",
+      "title": "If the guard fails",
       "say": "A Fail Closed toggle decides: block everything, or let everything through unchecked."
     }
   ]
