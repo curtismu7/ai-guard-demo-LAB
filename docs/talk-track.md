@@ -57,7 +57,7 @@ The app's own sets, from its engine: 11 personal-data kinds (card, ssn, iban, ab
 | the caps on a paste (size, lines, rules, matches) | lab-invented | Limits chosen for a safe local demo. |
 | 23 kinds, 364 secret detectors, 47 behavioural rules, 411 rules | deck claim | Ping's figures from slide 53, uncited in the deck. Shown only in the "Ping says" column. |
 | the "this app ships" column | lab-invented | Computed from this app's own engine at request time. These are the app's examples, not a measure of the product. |
-| four outcomes: allow, alert, sanitize, block | deck claim | Deck slide 53. This app models allow, alert and block; it does not model sanitize. |
+| four outcomes: allow, alert, sanitize, block | deck claim | Deck slide 53 lists the four outcomes. Separately, this app models allow, alert, sanitize and block: for a request with non-blocking findings, its Sanitize mode masks the offending text and forwards it, recording SANITIZE; a blocking threshold takes precedence. The deck behavior is not checked on a tenant. |
 | Enabled, PublicKey (X25519 JWK), KeyID, Surfaces, IncludeResponses, MaxBytes | console swagger name (schema only) | Field names of modelPromptLogConfig in the console swagger. |
 | nothing is recorded without a public key | lab reading | The swagger says so; this app follows it. |
 | prompts sealed to your key, opened only with your private key | deck claim | Deck slides 50 and 53: "Privilege never holds it". |
@@ -80,7 +80,7 @@ The app's own sets, from its engine: 11 personal-data kinds (card, ssn, iban, ab
 
 ### Cut on purpose
 
-The deck's "sanitize" outcome (redact the offending span and forward the rest) is not modelled: this app allows, alerts or blocks. Its detectors are examples, not Ping's sets. Behavioural scoring, framework tagging and the model-based second layer are not modelled either.
+The deck lists allow, alert, sanitize and block, and this app supports allow, alert, sanitize and block. Its optional Sanitize mode defaults to off: when a request has findings that do not block, it masks the offending text and forwards it, recording SANITIZE; a blocking threshold takes precedence. The app's detectors and masking are examples, not Ping's checked product behavior or a guarantee that all sensitive data is removed.
 
 ## If asked, say this
 

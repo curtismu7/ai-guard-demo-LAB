@@ -55,7 +55,7 @@ export function h2Section() {
     ...h.whyItMatters.flatMap((w) => [`**${w.title}**`, '', `- Challenge: ${w.challenge}`, `- Technical: ${w.technical}`, `- Business: ${w.business}`, '']),
     '### Cut on purpose',
     '',
-    'The deck\'s "sanitize" outcome (redact the offending span and forward the rest) is not modelled: this app allows, alerts or blocks. Its detectors are examples, not Ping\'s sets. Behavioural scoring, framework tagging and the model-based second layer are not modelled either.',
+    'The deck lists allow, alert, sanitize and block, and this app supports allow, alert, sanitize and block. Its optional Sanitize mode defaults to off: when a request has findings that do not block, it masks the offending text and forwards it, recording SANITIZE; a blocking threshold takes precedence. The app\'s detectors and masking are examples, not Ping\'s checked product behavior or a guarantee that all sensitive data is removed.',
     '',
   ];
   return lines.join('\n');
