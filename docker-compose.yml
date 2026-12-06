@@ -22,6 +22,10 @@ services:
       # reachable if it publishes on 0.0.0.0 (not the default) or the lab runs from a host checkout.
       AI_GUARD_ALLOW_EXTERNAL_SIDECAR: ${AI_GUARD_ALLOW_EXTERNAL_SIDECAR:-}
       AI_GUARD_SIDECAR_PORT: ${AI_GUARD_SIDECAR_PORT:-7902}
+      # Optional Real presenter agent. The key is owner-set only in this app's gitignored .env;
+      # empty keeps chat Mock-only. Never bake a key into the image or commit it.
+      AI_GUARD_ANTHROPIC_API_KEY: ${AI_GUARD_ANTHROPIC_API_KEY:-}
+      AI_GUARD_AGENT_MODEL: ${AI_GUARD_AGENT_MODEL:-}
       # Optional: the demo's default sidecar timeout in ms (default 1000). A real classifier can take
       # ~2 s, which the teaching default would time out on; set e.g. 3000 to make Reset keep it.
       AI_GUARD_DEFAULT_TIMEOUT_MS: ${AI_GUARD_DEFAULT_TIMEOUT_MS:-}

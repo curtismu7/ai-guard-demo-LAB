@@ -7,7 +7,7 @@ import * as api from "./lib/api.js";
 import { buildSteps } from "./lib/model.js";
 import { Demo, StandIn } from "./components/Badges.jsx";
 import Story from "./components/Story.jsx";
-import { setPresenter, initPresenter, presenterOn } from "./presenter.js";
+import { setPresenter, initPresenter, usePresenter } from "./presenter.js";
 import TopMenu from "./top-menu/TopMenu.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
 import { HELP_SECTIONS } from "./helpContent";
@@ -29,10 +29,13 @@ import SealedLogTab from "./components/SealedLogTab.jsx";
 import AppsTab from "./components/AppsTab.jsx";
 import RegistryTab from "./components/RegistryTab.jsx";
 import AgentRunTab from "./components/AgentRunTab.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import "./chat-agent/chat-agent.css";
 import StoryToggle, { storyKey, readView } from "./story/StoryToggle.jsx";
 import { getWorkspaceId } from "./lib/workspace.js";
 
 const THEME_KEY = "ai-guard-theme";
+const FONT_KEY = "ai-guard-font-size";
 const STORY_PREFIX = "ai-guard-demo";
 // The Real-or-mock modal's lines (it replaced the long simulation banner). Hosted is Mock only, so it has its own Mock line; until /api/info answers, or if it fails, the mode is not known and nothing shows (mode={null}).
 const MODE_LINES = {
@@ -50,6 +53,7 @@ const TABS = [["agent", "Agent run"], ["demo", "Sidecar demo"], ["apps", "Agenti
 
 export default function App() {
   const [theme, setTheme] = useState(readTheme);
+  const [fontSize, setFontSize] = useState(() => { try { return localStorage.getItem(FONT_KEY) || "M"; } catch { return "M"; } });
   const [scenarios, setScenarios] = useState([]);
   const [config, setConfig] = useState(null);
   const [fault, setFault] = useState({ mode: "none", delayMs: 0 });
@@ -75,6 +79,7 @@ export default function App() {
   const [apps, setApps] = useState([]);
   const [resetKey, setResetKey] = useState(0);
   const [storyOn, setStoryOn] = useState(() => readView(STORY_PREFIX) === "story");
+  const presenting = usePresenter();
   const [toggleKey, setToggleKey] = useState(0);
   const [showTalk, setShowTalk] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -86,6 +91,7 @@ export default function App() {
     else document.documentElement.dataset.theme = theme;
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage blocked */ }
   }, [theme]);
+  useEffect(() => { applyFontSize(fontSize); try { localStorage.setItem(FONT_KEY, fontSize); } catch { /* storage blocked */ } }, [fontSize]);
 
   const fail = (e) => setError(e?.message || "Something went wrong.");
   const refreshDecisions = useCallback(() => api.getDecisions().then((d) => setDecisions(d.decisions)).catch(fail), []);
@@ -191,6 +197,21 @@ export default function App() {
     setStoryOn(false); setToggleKey((k) => k + 1);
   }, []);
 
+  const chooseTab = (id) => {
+    setTab(id);
+    try { window.history.replaceState(null, "", id === "agent" ? "#" : `#${id}`); } catch { /* no history */ }
+  };
+  const nav = <>
+    <nav className="shell-nav shell-bar__nav" aria-label="Views">
+      {TABS.map(([id, label]) => <button key={id} type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => chooseTab(id)} data-testid={`tab-${id}`}>{label}</button>)}
+    </nav>
+    <ShelfLink className="hide-sm" headers={() => ({ "X-Workspace-Id": getWorkspaceId() })} />
+    <nav className="lab-phone-nav sheet__nav" aria-label="Phone views">
+      {TABS.map(([id, label]) => <a key={id} href={id === "agent" ? "#" : `#${id}`} aria-current={tab === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); chooseTab(id); }}>{label}</a>)}
+      <ShelfLink headers={() => ({ "X-Workspace-Id": getWorkspaceId() })} />
+      <StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={setStoryOn} />
+    </nav>
+  </>;
   const picked = scenarios.find((s) => s.id === selected);
   const run = result?.runs[activeRun] ?? null;
   const runMeta = result?.meta?.[activeRun] ?? {};
@@ -210,32 +231,24 @@ export default function App() {
             : <span className="shell-badge" data-testid="source-badge">Mock<span className="sr-only">: in-process stand-in sidecar, nothing real is contacted</span></span>}
           <span className="badges" data-testid="mode-badge"><Demo /><StandIn /></span>
         </span>
-        <nav className="shell-nav" aria-label="Views">
-          {TABS.map(([id, label]) => (
-            <button key={id} type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); try { window.history.replaceState(null, "", id === "agent" ? "#" : `#${id}`); } catch { /* no history */ } }} data-testid={`tab-${id}`}>{label}</button>
-          ))}
-        </nav>
         <TopMenu
           mode={{ value: info?.source === "real" ? "real" : "mock", onChange: onSelectMode, realAvailable: info ? info.realAvailable === true : null, realHint: info?.realReason }}
           theme={{ value: theme, onChange: setTheme }}
-          present={{ active: presenterOn(), onToggle: () => setPresenter(!presenterOn()), label: "Present" }}
+          fontSize={{ value: fontSize, onChange: setFontSize }}
+          present={{ active: presenting, onToggle: () => setPresenter(!presenting), label: "Present" }}
           help={{ onClick: () => setHelpOpen(true), title: "What this lab is, and what is simulated" }}
           version={info?.version || null}
           onReset={doReset}
           talkTrack={{ active: showTalk, onToggle: () => setShowTalk((v) => !v) }}
-          extra={<StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={setStoryOn} />}
-        >
-          <ReturnLink app="ai-guard-demo" variant="header" />
-          <ShelfLink headers={() => ({ "X-Workspace-Id": getWorkspaceId() })} />
-          <VerifyMark id="ai-guard-demo" headers={() => ({ "X-Workspace-Id": getWorkspaceId() })} />
-        </TopMenu>
+          extra={<><span className="hide-sm"><StoryToggle key={toggleKey} prefix={STORY_PREFIX} onChange={setStoryOn} /></span><ReturnLink app="ai-guard-demo" variant="header" /><VerifyMark id="ai-guard-demo" headers={() => ({ "X-Workspace-Id": getWorkspaceId() })} /></>}
+        >{nav}</TopMenu>
       </header>
       <main id="main" tabIndex={-1}>
         <ReturnLink app="ai-guard-demo" />
         <section id="panel-agent" aria-labelledby="tab-agent" hidden={tab !== "agent"}>
           {tab === "agent" && (
             <ErrorBoundary resetKey={`${tab}-agent`}>
-              <AgentRunTab scenarios={scenarios} theme={theme} onRan={refreshDecisions} resetKey={resetKey} />
+              <AgentRunTab scenarios={scenarios} mode={info?.source === "real" ? "real" : "mock"} onRan={refreshDecisions} resetKey={resetKey} />
             </ErrorBoundary>
           )}
         </section>

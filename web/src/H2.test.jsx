@@ -75,7 +75,8 @@ describe("Data protection tabs", () => {
   it("changing the theme and resetting on either tab does not blank the page", async () => {
     const user = await ready();
     await openKinds(user);
-    await user.selectOptions(screen.getByTestId("theme-select"), "dark");
+    await user.click(screen.getByTestId("view-menu"));
+    await user.click(screen.getByTestId("view-theme-dark"));
     expect(screen.getByTestId("numbers")).toBeInTheDocument();
     await user.click(screen.getByTestId("tab-demo"));
     await user.click(screen.getByTestId("reset"));

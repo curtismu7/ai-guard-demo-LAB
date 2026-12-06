@@ -4,6 +4,7 @@ import { after, test } from 'node:test';
 import { MAX_RESPONSE_BYTES, UNKNOWN_CATEGORY_THRESHOLD, callSidecar, createGateway, decide, findingBlocks, sanitizeFindings, validateGatewayConfig } from '../src/gateway.js';
 import { startSidecar } from '../src/sidecar.js';
 import { CARD_DIGITS, INJECTION, SSN, freeBase } from './helpers.js';
+import { installModelNetguard, isAllowed } from '../src/modelNetguard.js';
 
 const T = { prompt_injection: 'medium', jailbreak: 'none', pii: 'high' };
 const f = (category, severity) => ({ category, severity, index: 0, messages: [], contents: [] });
@@ -116,6 +117,32 @@ test('callSidecar maps every failure to an error kind, never throws', { timeout:
 
 test('the gateway refuses a sidecar URL that is not loopback, http and in range', () => {
   for (const u of ['http://example.com:7902', 'http://127.0.0.1:8086', 'https://127.0.0.1:7902']) assert.throws(() => createGateway({ sidecarUrl: u }), undefined, u);
+});
+
+test('the opted-in Docker sidecar gets a per-call permit and /inspect succeeds behind the process netguard', async () => {
+  const guard = installModelNetguard();
+  const old = process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR;
+  process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR = '1';
+  const calls = [];
+  try {
+    const gw = createGateway({ sidecarUrl: 'http://host.docker.internal:7902', fetchImpl: async (url) => {
+      const u = new URL(url);
+      if (!isAllowed(u.hostname)) throw new Error(`network blocked: ${u.hostname}`);
+      assert.equal(u.pathname, '/inspect');
+      calls.push(u.href);
+      return new Response(JSON.stringify({ findings: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    } });
+    const result = await gw.run({
+      requestText: 'hello', upstreamText: 'fine', policy,
+    });
+    // The stub never performs network I/O; it must observe the scoped installed-guard decision.
+    assert.equal(result.outcome, 'allow');
+    assert.equal(calls.length, 2);
+    assert.equal(isAllowed('host.docker.internal'), false);
+  } finally {
+    if (old === undefined) delete process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR; else process.env.AI_GUARD_ALLOW_EXTERNAL_SIDECAR = old;
+    guard.restore();
+  }
 });
 
 let sc; let gw;

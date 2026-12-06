@@ -22,8 +22,8 @@ export const STEPS = [
   { key: 'log', type: 'bubble', trigger: 'load', target: '#panel-demo .card:has(table), #panel-demo .log', prefer: 'above' },
 
   // ---- the Agent run tab (the shared agent interface over the same runs)
-  { key: 'agent_tab', type: 'bubble', tab: 'agent', trigger: 'load', target: '[data-testid=evidence-column]', prefer: 'above' },
-  { key: 'agent_refused', type: 'bubble', tab: 'agent', trigger: 'run-done', target: '[data-testid=decision]', prefer: 'above' },
+  { key: 'agent_tab', type: 'bubble', tab: 'agent', trigger: 'load', target: '[data-testid=evidence-column]', prefer: 'above', prompt: { press: '[data-testid=chat-starter]' } },
+  { key: 'agent_refused', type: 'bubble', tab: 'agent', trigger: 'run-done', target: '[data-testid=verdict-banner]', prefer: 'above' },
 
   // ---- the Data kinds / Custom rules / Sealed logging tabs
   { key: 'kinds_intro', type: 'slide', trigger: 'load' },

@@ -22,6 +22,15 @@ export function publishedPorts(text) {
 const compose = fs.readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
 const code = compose.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
 const dockerfile = fs.readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+const envExample = fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
+
+test('the documented Docker Real agent receives its optional model and write-only key', () => {
+  for (const name of ['AI_GUARD_ANTHROPIC_API_KEY', 'AI_GUARD_AGENT_MODEL']) {
+    assert.match(code, new RegExp(`${name}: \\$\\{${name}:-.*\\}`), `${name} must reach the container service environment`);
+    assert.match(envExample, new RegExp(`${name}=`), `${name} must be documented in .env.example`);
+  }
+  assert.doesNotMatch(envExample, /sk-ant-/);
+});
 
 test('docker-compose.yml publishes only on 127.0.0.1, in 7900-7979', () => {
   const ports = publishedPorts(compose);

@@ -16,6 +16,9 @@ import { shelfInfo } from './shelfLink.js';
 import { storyResponse } from './story.js';
 import { RegistryInvalid } from './registry.js';
 import { ProtectClient, protectConfig, protectEvaluate } from './protect.js';
+import { AgentError, agentConfig, turn as agentTurn } from './chatAgent.js';
+import { mockChat } from './chatMock.js';
+import { withModelPermit } from './modelNetguard.js';
 
 // Refusal text: the only self-describing one is the missing scope (as understood from the demo environment).
 const REFUSAL_TEXT = {
@@ -43,7 +46,7 @@ export const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self' '
 // webDist: directory with the built UI (web/dist). null disables static serving; a missing directory leaves / a JSON 404.
 // mode 'local' (default): one service, the header is ignored. mode 'se-mock': `workspaces` (a registry from
 // createWorkspaces) gives each X-Workspace-Id its own runtime, and a malformed id is refused with 400.
-export function createApp({ service, realService = null, workspaces = null, mode = 'local', health = createHealth(), webDist = DEFAULT_WEB_DIST, publicOrigin = null, allowedHosts = new Set(), customer = loadCustomer() } = {}) {
+export function createApp({ service, realService = null, workspaces = null, mode = 'local', health = createHealth(), webDist = DEFAULT_WEB_DIST, publicOrigin = null, allowedHosts = new Set(), customer = loadCustomer(), env = process.env, chatTurn = agentTurn, modelPermit = withModelPermit } = {}) {
   const seMock = mode === 'se-mock';
   // Local mode: Mock is the embedded stand-in sidecar; Real is the external sidecar, present only when AI_GUARD_SIDECAR_URL is set.
   // The default is Real when it exists (as before), else Mock. The hosted build is Mock only and cannot be switched.
@@ -105,6 +108,32 @@ export function createApp({ service, realService = null, workspaces = null, mode
   api.get('/prompt-log', (req, res) => res.json(req.rt.service.promptLogView()));
   api.put('/prompt-log', wrap(async (req, res) => res.json(await req.rt.service.putPromptLog(req.body))));
   api.get('/stand-in', wrap(async (req, res) => res.json(await req.rt.service.standIn())));
+
+  const chatMode = () => (seMock ? 'mock' : modeState.source);
+  api.get('/chat/meta', (req, res) => {
+    const source = chatMode();
+    res.json({ mode: source, agent: source === 'real' ? agentConfig(env, { envPrefix: 'AI_GUARD' }) : { configured: false, reason: 'Mock chat is the lab interpreter; no model is called.' }, limits: { messageChars: 2000 } });
+  });
+  api.post('/chat', wrap(async (req, res) => {
+    const b = req.body;
+    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['message', 'history'].includes(k)) || typeof b.message !== 'string' || !b.message.trim() || b.message.length > 2000 || ('history' in b && (!Array.isArray(b.history) || b.history.length > 40))) return bad(res, 'body must be {message: 1-2000 characters, history?: up to 40 messages}');
+    const source = chatMode();
+    if (source === 'mock') return res.json(await mockChat(req.rt.service, b.message));
+    const scenarios = req.rt.service.listScenarios();
+    const runTool = {
+      name: 'run_guard_scenario', description: 'Run one of this lab\'s guardrail scenarios and return its exact findings and evidence.',
+      input_schema: { type: 'object', properties: { scenario: { type: 'string', enum: scenarios.map((s) => s.id) } }, required: ['scenario'], additionalProperties: false },
+      run: async ({ scenario }) => {
+        if (typeof scenario !== 'string' || !scenarios.some((s) => s.id === scenario)) throw new AgentError(400, 'bad_tool_args', 'Choose one scenario id from the tool schema.');
+        return req.rt.service.runScenario(scenario);
+      },
+    };
+    const out = await modelPermit('api.anthropic.com', () => chatTurn({ message: b.message, history: b.history }, { env, envPrefix: 'AI_GUARD', runTool, system: `You are the AI Guard Demo presenter agent. Use the run_guard_scenario tool for scenarios. Quote only returned outcomes and evidence. Scenario names: ${scenarios.map((s) => `${s.id}: ${s.title}`).join('; ')}` }));
+    // The shared Real loop returns tool evidence in steps[].run. Expose the first completed scenario
+    // in the same result path as Mock chat, so the existing evidence and decision refresh work alike.
+    const result = out.steps?.find((s) => s?.kind === 'tool' && Array.isArray(s.run?.runs))?.run;
+    return res.json({ mode: 'real', ...out, ...(result ? { result } : {}) });
+  }));
 
   // Story wording (shared pattern): one file, re-read when it changes, never a server path in the answer.
   api.get('/story', (req, res) => { const { status, body } = storyResponse(); return res.status(status).json(body); });
@@ -176,6 +205,7 @@ export function createApp({ service, realService = null, workspaces = null, mode
     if (err instanceof Invalid) return bad(res, err.message);
     if (err instanceof QueueFull) return res.set('Retry-After', '2').status(429).json({ error: 'run_queue_full', message: 'runs are queued; try again shortly' });
     if (err instanceof SidecarDown) return res.status(503).json({ error: 'sidecar_unavailable', message: err.message });
+    if (err instanceof AgentError) return res.status(err.status).json({ error: err.code, message: err.message });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'payload_too_large', message: 'request body is too large' });
     if (err.type === 'entity.parse.failed') return bad(res, 'request body is not valid JSON');
     if (err instanceof URIError || err.status === 400) return bad(res, 'malformed request');

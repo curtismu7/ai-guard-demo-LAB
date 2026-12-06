@@ -35,7 +35,7 @@ describe("verification mark in the header", () => {
     render(<App />);
     const header = within(document.querySelector("header.shell-bar"));
     expect(await header.findByText("Verified")).toBeInTheDocument();
-    expect(header.getByRole("link", { name: "Shelf" })).toBeInTheDocument();
+    expect(header.getAllByRole("link", { name: "Shelf" })).toHaveLength(2);
     expect(header.queryByText("In progress")).toBeNull();
     expect(document.querySelectorAll(".verify")).toHaveLength(1);
     expect(header.getByText("Verified").closest(".verify")).toHaveAttribute("title", expect.stringContaining("Every scenario run on the mock"));
@@ -46,11 +46,11 @@ describe("verification mark in the header", () => {
   it("shows nothing when the lab is opened on its own port (its /api/shelf has no demos) or the shelf has no mark for it", async () => {
     for (const payload of [{ shelfUrl: "http://shelf.example" }, { shelfUrl: "http://shelf.example", demos: [{ id: "ai-guard-demo", verification: null }, { id: "other-lab", verification: mark("verified", "Verified") }] }]) {
       shelf = payload;
-      const { unmount } = render(<App />);
-      const header = within(document.querySelector("header.shell-bar"));
-      expect(await header.findByRole("link", { name: "Shelf" })).toBeInTheDocument(); // the shelf answered, and still no badge
-      await screen.findByTestId("scenario-pick");
-      expect(document.querySelector(".verify")).toBeNull();
+      const { unmount, container } = render(<App />);
+      const header = within(container.querySelector("header.shell-bar"));
+      expect(await header.findAllByRole("link", { name: "Shelf" })).toHaveLength(2); // desktop and phone links; the shelf answered, and still no badge
+      await within(container).findByTestId("scenario-pick");
+      expect(container.querySelector(".verify")).toBeNull();
       unmount();
     }
   });

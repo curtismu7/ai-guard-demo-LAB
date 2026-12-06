@@ -21,7 +21,7 @@ Setup: `npm run build && npm start`, open `http://127.0.0.1:7900/`. Run the rese
 
 ## H2 2026 release: data protection (Ping release claims)
 
-Open the **H2 2026 release** tab. The release (dated 2026-11-02) is not on our tenant, so every product claim here is Ping's, from its deck "ID4AI Workforce - H2 2026", slides 50 and 53. The app's own engine is a small teaching model; its counts are its own and are never Ping's.
+Open the **Data kinds** tab. The release (dated 2026-11-02) is not on our tenant, so every product claim here is Ping's, from its deck "ID4AI Workforce - H2 2026", slides 50 and 53. The app's own engine is a small teaching model; its counts are its own and are never Ping's.
 
 Say the challenge first (a Ping claim): "Authorization cannot see content: an agent following hidden instructions can exfiltrate data within policy."
 
@@ -29,7 +29,7 @@ Say the challenge first (a Ping claim): "Authorization cannot see content: an ag
 2. **Personal-data kinds.** In "Personal-data kinds" press **Original five**, then tick one more kind, then **All** and **None**. Say: "Detection is per kind. Every numeric kind has a real check digit: the table shows a valid sample found and a near miss not found, computed now." Then run a value of that kind under "Try it through the gateway" with the kind off and on.
 3. **Secret detectors.** Tick the switch "Run this app's … bundled secret detectors" and run a made-up key under "Try it through the gateway". Say: "The category has no slider, so it blocks at high: that is this app's own rule for a category it has no slider for."
 4. **Your own rules.** Press **Load two example rules**, then **Add these rules**, then run an example ticket number. Then press **Load an example with one bad rule** and **Add these rules**. Say: "One bad rule refuses the whole paste and nothing is added. The pattern is never shown back."
-5. **Prompt logging.** In "Prompt logging, sealed to a key only you hold" press **Generate a key pair in this browser**, tick Enabled, press **Save the settings**, run some text, then press **Open in this page** on the record. Say: "The server sealed it to the public key and has no way to open it. Only this page holds the private half." Turn Enabled off or remove the key to show that nothing is recorded without a public key.
+5. **Prompt logging.** In "Prompt logging sealed to your key" in **Sealed logging** press **Generate a key pair in this browser**, tick Enabled, press **Save the settings**, run some text, then press **Open in this page** on the record. Say: "The server sealed it to the public key and has no way to open it. Only this page holds the private half." Turn Enabled off or remove the key to show that nothing is recorded without a public key.
 
 ### Ping says, and this app ships
 

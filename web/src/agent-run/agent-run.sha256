@@ -15,4 +15,4 @@ fbf197ce408c2d594695ad8101e6b56756ae32280483cef628030b2b369ecbfd  ping-spinner.c
 e3f38bbd9b519967f2b171288238177333b1107450476b0f26f76ec0e3fb1ade  smartScroll.js
 98f735fa3f635cdaaeb0b894f03f1ba3d6c8d4accf4726c7a71e3bd76805146e  tryNext.js
 198b74905cbe12fe07ceb92458213909f2e2d9333026630645ac06f5adfe9e7e  useRevealedHops.js
-62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
+# This lab uses its existing avatar/initials, not shared/agent-run/branding/ping-logo.png.
