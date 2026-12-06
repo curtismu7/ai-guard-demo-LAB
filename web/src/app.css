@@ -34,7 +34,7 @@ main:focus:not(:focus-visible) { outline: none; }
 .badge-info { color: var(--status-info); background: var(--surface-2); }
 .badge-demo { color: var(--text); background: var(--surface-2); }
 
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow); min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow); min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
 .grid { display: grid; gap: 16px; align-items: start; }
 .grid.two { grid-template-columns: minmax(0, 1fr); }

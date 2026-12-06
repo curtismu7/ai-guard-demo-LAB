@@ -22,8 +22,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      # The vendored shared stylesheet must match the hash pinned when it was last re-vendored.
-      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/main/shared/standalone-ui.css bash scripts/check-ui-standard.sh
+      # Immutable approved baseline (plus only conversion #913 TopMenu labels); no mutable-main dependency.
+      - run: STANDALONE_UI_CANONICAL_URL=https://raw.githubusercontent.com/curtismu7/AI-DEMO-Standalone/da1b968c1eb3b4824cc2a685fb261a6a5669a052/shared/standalone-ui.css bash scripts/check-ui-standard.sh
       - run: npm run build
   forbidden-strings:
     # Fails if a tracked file holds a string from the forbidden-strings list (one per line), an unlisted UUID in docs,
@@ -45,8 +45,15 @@ jobs:
             export FORBIDDEN_STRINGS_FILE="$RUNNER_TEMP/forbidden-strings.txt"
           fi
           npm run check:forbidden
-      - name: No AI attribution (tree and commits)
-        run: bash scripts/check-no-ai-attribution.sh
+      - name: Test the no-AI-attribution gate
+        run: node --test scripts/check-no-ai-attribution.test.mjs
+      - name: No AI attribution (current tree and commits introduced by this event)
+        env:
+          # A manual dispatch audits the checked-out tree only, with no event-new commits.
+          # PRs retain their stated base and pushes retain their previous head; no generic fallback.
+          ATTRIBUTION_BASE: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          ATTRIBUTION_TIP: ${{ github.sha }}
+        run: bash scripts/check-no-ai-attribution.sh --range "$ATTRIBUTION_BASE...$ATTRIBUTION_TIP"
   gitleaks:
     # Fails the PR if any commit in its history contains a secret.
     runs-on: ubuntu-latest

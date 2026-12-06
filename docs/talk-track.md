@@ -21,15 +21,15 @@ Setup: `npm run build && npm start`, open `http://127.0.0.1:7900/`. Run the rese
 
 ## H2 2026 release: data protection (Ping release claims)
 
-Open the **H2 2026 release** tab. The release (dated 2026-11-02) is not on our tenant, so every product claim here is Ping's, from its deck "ID4AI Workforce - H2 2026", slides 50 and 53. The app's own engine is a small teaching model; its counts are its own and are never Ping's.
+Open the **Data kinds**, **Custom rules** and **Sealed logging** tabs: together they demonstrate the H2 2026 data-protection ideas. The release (dated 2026-11-02) is not on our tenant, so every product claim here is Ping's, from its deck "ID4AI Workforce - H2 2026", slides 50 and 53. The app's own engine is a small teaching model; its counts are its own and are never Ping's.
 
 Say the challenge first (a Ping claim): "Authorization cannot see content: an agent following hidden instructions can exfiltrate data within policy."
 
-1. **Numbers (30 s).** Point at "Ping's numbers, and this app's own". Say: "Ping says 23 kinds, 364 secret detectors, 47 behavioural rules and 411 in total. Those are Ping's figures, not measured by us. The right column is what this little engine actually ships, computed live."
-2. **Personal-data kinds.** In "Personal-data kinds" press **Original five**, then tick one more kind, then **All** and **None**. Say: "Detection is per kind. Every numeric kind has a real check digit: the table shows a valid sample found and a near miss not found, computed now." Then run a value of that kind under "Try it through the gateway" with the kind off and on.
-3. **Secret detectors.** Tick the switch "Run this app's … bundled secret detectors" and run a made-up key under "Try it through the gateway". Say: "The category has no slider, so it blocks at high: that is this app's own rule for a category it has no slider for."
-4. **Your own rules.** Press **Load two example rules**, then **Add these rules**, then run an example ticket number. Then press **Load an example with one bad rule** and **Add these rules**. Say: "One bad rule refuses the whole paste and nothing is added. The pattern is never shown back."
-5. **Prompt logging.** In "Prompt logging, sealed to a key only you hold" press **Generate a key pair in this browser**, tick Enabled, press **Save the settings**, run some text, then press **Open in this page** on the record. Say: "The server sealed it to the public key and has no way to open it. Only this page holds the private half." Turn Enabled off or remove the key to show that nothing is recorded without a public key.
+1. **Numbers (30 s).** In **Data kinds**, point at "Ping's numbers, and this app's own". Say: "Ping says 23 kinds, 364 secret detectors, 47 behavioural rules and 411 in total. Those are Ping's figures, not measured by us. The right column is what this little engine actually ships, computed live."
+2. **Personal-data kinds.** Still in **Data kinds**, under "Personal-data kinds" press **Original five**, then tick one more kind, then **All** and **None**. Say: "Detection is per kind. Every numeric kind has a real check digit: the table shows a valid sample found and a near miss not found, computed now." Then run a value of that kind under "Try it through the gateway" with the kind off and on.
+3. **Secret detectors.** Still in **Data kinds**, tick the switch "Run this app's … bundled secret detectors" and run a made-up key under "Try it through the gateway". Say: "The category has no slider, so it blocks at high: that is this app's own rule for a category it has no slider for."
+4. **Your own rules.** Open **Custom rules**. Press **Load two example rules**, then **Add these rules**. Return to **Data kinds** and run an example ticket number. Back in **Custom rules**, press **Load an example with one bad rule** and **Add these rules**. Say: "One bad rule refuses the whole paste and nothing is added. The pattern is never shown back."
+5. **Prompt logging.** Open **Sealed logging**. In "Prompt logging, sealed to a key only you hold" press **Generate a key pair in this browser**, tick Enabled, press **Save the settings**, run some text under "Try it through the gateway", then press **Open in this page** on the record. Say: "The server sealed it to the public key and has no way to open it. Only this page holds the private half." Turn Enabled off or remove the key to show that nothing is recorded without a public key.
 
 ### Ping says, and this app ships
 
@@ -57,7 +57,7 @@ The app's own sets, from its engine: 11 personal-data kinds (card, ssn, iban, ab
 | the caps on a paste (size, lines, rules, matches) | lab-invented | Limits chosen for a safe local demo. |
 | 23 kinds, 364 secret detectors, 47 behavioural rules, 411 rules | deck claim | Ping's figures from slide 53, uncited in the deck. Shown only in the "Ping says" column. |
 | the "this app ships" column | lab-invented | Computed from this app's own engine at request time. These are the app's examples, not a measure of the product. |
-| four outcomes: allow, alert, sanitize, block | deck claim | Deck slide 53. This app models allow, alert and block; it does not model sanitize. |
+| four outcomes: allow, alert, sanitize, block | deck claim | Deck slide 53 lists the four outcomes. Separately, this app models allow, alert, sanitize and block: for a request with non-blocking findings, its Sanitize mode masks the offending text and forwards it, recording SANITIZE; a blocking threshold takes precedence. The deck behavior is not checked on a tenant. |
 | Enabled, PublicKey (X25519 JWK), KeyID, Surfaces, IncludeResponses, MaxBytes | console swagger name (schema only) | Field names of modelPromptLogConfig in the console swagger. |
 | nothing is recorded without a public key | lab reading | The swagger says so; this app follows it. |
 | prompts sealed to your key, opened only with your private key | deck claim | Deck slides 50 and 53: "Privilege never holds it". |
@@ -80,7 +80,7 @@ The app's own sets, from its engine: 11 personal-data kinds (card, ssn, iban, ab
 
 ### Cut on purpose
 
-The deck's "sanitize" outcome (redact the offending span and forward the rest) is not modelled: this app allows, alerts or blocks. Its detectors are examples, not Ping's sets. Behavioural scoring, framework tagging and the model-based second layer are not modelled either.
+The deck lists allow, alert, sanitize and block, and this app supports allow, alert, sanitize and block. Its optional Sanitize mode defaults to off: when a request has findings that do not block, it masks the offending text and forwards it, recording SANITIZE; a blocking threshold takes precedence. The app's detectors and masking are examples, not Ping's checked product behavior or a guarantee that all sensitive data is removed.
 
 ## If asked, say this
 
@@ -98,4 +98,4 @@ The deck's "sanitize" outcome (redact the offending span and forward the rest) i
 
 ## Reset before the next demo
 
-Click **Reset** in the diagram controls, set the fault injector back to **None**, make sure **Sidecar Fail Closed** is ON (defaults), or run `curl -s -X POST http://127.0.0.1:7900/api/reset -H 'content-type: application/json'`. This restores defaults, clears the fault, empties the decision log, removes your pasted rules, sets the personal-data kinds back to the original five, switches the secrets rail off and clears the prompt-log settings and records. Private keys held in the page's memory are kept: press **Forget all keys** in the H2 2026 release tab (or reload the page). Run `npm run doctor` if anything looks off.
+Click **Reset** in the diagram controls, set the fault injector back to **None**, make sure **Sidecar Fail Closed** is ON (defaults), or run `curl -s -X POST http://127.0.0.1:7900/api/reset -H 'content-type: application/json'`. This restores defaults, clears the fault, empties the decision log, removes your pasted rules, sets the personal-data kinds back to the original five, switches the secrets rail off and clears the prompt-log settings and records. Private keys held in the page's memory are kept: press **Forget all keys** in the Sealed logging tab (or reload the page). Run `npm run doctor` if anything looks off.

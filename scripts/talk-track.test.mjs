@@ -41,12 +41,29 @@ test('Ping\'s numbers appear only labelled as Ping\'s: never in the app\'s colum
   assert.equal(h.deck.totalRules, h.deck.behaviouralRules + h.deck.secretDetectors);
 });
 
+test('the outcome sources describe the app\'s supported Sanitize mask-and-forward behavior, never as unsupported', () => {
+  const outcome = h2Static().fields.find((f) => f.id === 'outcomes');
+  assert.ok(outcome, 'the shared outcome source exists');
+  assert.match(outcome.note, /app models allow, alert, sanitize and block/);
+  assert.doesNotMatch(outcome.note, /does not model sanitize|sanitize[^.]*not modelled/i);
+  const track = h2Section();
+  const cut = track.slice(track.indexOf('### Cut on purpose'));
+  assert.match(cut, /supports allow, alert, sanitize and block/);
+  assert.match(cut, /masks the offending text and forwards it, recording SANITIZE/);
+  assert.match(cut, /[Bb]lock.*takes precedence/);
+  assert.doesNotMatch(cut, /sanitize[^.]*(?:not modelled|not modeled)|(?:not modelled|not modeled)[^.]*sanitize/i);
+  const readme = read('README.md');
+  assert.match(readme, /Sanitize[^.]*masks the offending text and forwards/);
+  assert.doesNotMatch(readme, /sanitize[^.]*not modelled|not modelled[^.]*sanitize/i);
+});
+
 test('every control the talk track tells the presenter to press exists in the UI source', () => {
-  const web = ['H2Tab', 'Kinds', 'Rules', 'PromptLog'].map((n) => read(`web/src/components/${n}.jsx`)).join('\n');
+  const web = ['KindsTab', 'RulesTab', 'SealedLogTab', 'Kinds', 'Rules', 'PromptLog'].map((n) => read(`web/src/components/${n}.jsx`)).join('\n');
   for (const label of ['Original five', 'Load two example rules', 'Load an example with one bad rule', 'Add these rules', 'Generate a key pair in this browser', 'Save the settings', 'Open in this page', 'Forget all keys', 'Run my text', 'Run this app\'s', 'Try it through the gateway', 'Prompt logging, sealed to a key only you hold', 'Personal-data kinds', 'Ping\'s numbers, and this app\'s own']) {
     assert.ok(web.includes(label), `the UI has no "${label}"`);
   }
-  assert.ok(read('web/src/App.jsx').includes('H2 2026 release'));
+  const app = read('web/src/App.jsx');
+  for (const label of ['Data kinds', 'Custom rules', 'Sealed logging']) assert.ok(app.includes(label), `the app has no "${label}" tab`);
   const t = fs.readFileSync(TRACK_PATH, 'utf8');
   for (const label of ['Original five', 'Load two example rules', 'Generate a key pair in this browser', 'Open in this page']) assert.ok(t.includes(label), `the talk track does not name ${label}`);
 });
