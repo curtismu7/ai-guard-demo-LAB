@@ -41,7 +41,7 @@ export const FIELD_TAGS = Object.freeze([
   { id: 'rule-limits', field: 'the caps on a paste (size, lines, rules, matches)', tag: 'invented', note: 'Limits chosen for a safe local demo.' },
   { id: 'counts-ping', field: '23 kinds, 364 secret detectors, 47 behavioural rules, 411 rules', tag: 'deck', note: 'Ping\'s figures from slide 53, uncited in the deck. Shown only in the "Ping says" column.' },
   { id: 'counts-app', field: 'the "this app ships" column', tag: 'invented', note: 'Computed from this app\'s own engine at request time. These are the app\'s examples, not a measure of the product.' },
-  { id: 'outcomes', field: 'four outcomes: allow, alert, sanitize, block', tag: 'deck', note: 'Deck slide 53. This app models allow, alert and block; it does not model sanitize.' },
+  { id: 'outcomes', field: 'four outcomes: allow, alert, sanitize, block', tag: 'deck', note: 'Deck slide 53 lists the four outcomes. Separately, this app models allow, alert, sanitize and block: for a request with non-blocking findings, its Sanitize mode masks the offending text and forwards it, recording SANITIZE; a blocking threshold takes precedence. The deck behavior is not checked on a tenant.' },
   { id: 'prompt-log-fields', field: 'Enabled, PublicKey (X25519 JWK), KeyID, Surfaces, IncludeResponses, MaxBytes', tag: 'swagger', note: 'Field names of modelPromptLogConfig in the console swagger.' },
   { id: 'prompt-log-no-key', field: 'nothing is recorded without a public key', tag: 'reading', note: 'The swagger says so; this app follows it.' },
   { id: 'prompt-log-sealed', field: 'prompts sealed to your key, opened only with your private key', tag: 'deck', note: 'Deck slides 50 and 53: "Privilege never holds it".' },
