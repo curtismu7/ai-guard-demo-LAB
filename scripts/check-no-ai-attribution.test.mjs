@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-const gate = path.resolve('scripts/check-no-ai-attribution.sh');
+const repoRoot = process.cwd();
+const gate = path.join(repoRoot, 'scripts/check-no-ai-attribution.sh');
 const fixtureRoot = process.env.ATTRIBUTION_TEST_TMP || tmpdir();
 // Construct the forbidden strings so the gate's own test file stays clean.
 const generated = () => `Gen${'erated'} with [Claude Code](https://example.invalid)`;
 const coauthor = () => `Co-Authored${'-By:'} tester <tester@example.invalid>`;
 function makeRepo(t) {
   const root = mkdtempSync(path.join(fixtureRoot, 'attribution-gate-test-'));
+  writeFileSync(path.join(root, 'tracked.txt'), 'clean\n');
   const run = (...args) => execFileSync(args[0], args.slice(1), {
     cwd: root,
     encoding: 'utf8',
@@ -47,7 +49,7 @@ const check = (root, args) => {
   }
 };
 const shaRange = (base, head) => `${base}...${head}`;
-const assertFinds = (result, expectedStatus) => assert.equal(result.status, expectedStatus, result.output.replaceAll(generated(), '[credit]').replaceAll(coauthor(), '[trailer]'));
+const assertFinds = (result, expectedStatus, message) => assert.equal(result.status, expectedStatus, result.output.replaceAll(generated(), '[credit]').replaceAll(coauthor(), '[trailer]'), message || '');
 const install = (root) => {
   mkdirSync(path.join(root, 'scripts'), { recursive: true });
   execFileSync('cp', [gate, path.join(root, 'scripts/check-no-ai-attribution.sh')]);
@@ -119,6 +121,27 @@ test('missing, malformed, unknown, and reversed ranges fail closed', (t) => {
     assertFinds(result, 1);
     assert.match(result.output, /range|base|tip|commit/i);
   }
+});
+
+test('manual dispatch current-tree only has an explicit full-SHA range', (t) => {
+  const repo = makeRepo(t);
+  const bad = repo.commit('clean message', `${coauthor()}\n`);
+  assertFinds(check(repo.root, ['--range', `...${repo.base}`]), 1);
+  assertFinds(check(repo.root, ['--range', `${repo.base}...`]), 1);
+  for (const tip of [repo.base, bad]) {
+    const other = tip === bad ? repo : makeRepo(t);
+    const cleanTip = other.run('git', 'rev-parse', 'HEAD');
+    const result = check(other.root, ['--range', `${cleanTip}...${cleanTip}`]);
+    if (tip === bad) assertFinds(result, 1);
+    else assertFinds(result, 0);
+    assert.match(result.output, /new commits.*0/);
+    assert.match(result.output, /introducing.*files: 0/);
+  }
+  const workflow = readFileSync(path.resolve('.github/workflows/ci.yml'), 'utf8');
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /ATTRIBUTION_BASE:.*github\.event_name == 'workflow_dispatch'.*github\.sha[^\n]*github\.event_name == 'pull_request'.*github\.event\.pull_request\.base\.sha[^\n]*github\.event\.before/);
+  assert.match(workflow, /ATTRIBUTION_TIP: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /--range "\$ATTRIBUTION_BASE\.\.\.\$ATTRIBUTION_TIP"/);
 });
 
 test('clean two-dot push range and three-dot pull range are supported', (t) => {

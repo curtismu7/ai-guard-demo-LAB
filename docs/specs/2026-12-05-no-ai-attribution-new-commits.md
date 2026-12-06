@@ -42,6 +42,9 @@ Write the isolated fixture tests first and capture failures against the original
 5. Fixture cases exercise only current-base inherited counts and each introduced file snapshot, plus the final tree at `0`/`1`.
 6. The matched shell pattern bytes are unchanged. `docs/no-ai-attribution-ci.md` preserves the five exact hashes and reasons and explicitly retains the broad rule; the current-tree count 0 confirms no accidental credit literal in the docs or dynamic test fixtures.
 
+### Independent-review P3 correction, same date
+Manual dispatch had no base/tip fallback, so it failed before scanning. Both bases now use only the event's current `github.sha` for dispatch (empty new-commit set), while PR/push have their existing explicit endpoints. The current tree remains fatal. Seven-test regression was failing first (6 pass/1 fail on old workflow), then 7/7 after the dispatch-only fix. Work required precise current-tree fixtures: base vs current HEAD with a planted credit cannot pass merely because the empty range has zero new snapshots.
+
 Browser: not applicable; no UI change. Heavy work was local because `air-test` exited 3 (Air unreachable). Node v26.8.2, sequential commands.
 
 ### Full suite evidence, including pre-existing base failures
