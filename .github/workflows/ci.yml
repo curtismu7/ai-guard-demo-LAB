@@ -45,8 +45,13 @@ jobs:
             export FORBIDDEN_STRINGS_FILE="$RUNNER_TEMP/forbidden-strings.txt"
           fi
           npm run check:forbidden
-      - name: No AI attribution (tree and commits)
-        run: bash scripts/check-no-ai-attribution.sh
+      - name: Test the no-AI-attribution gate
+        run: node --test scripts/check-no-ai-attribution.test.mjs
+      - name: No AI attribution (current tree and commits introduced by this event)
+        env:
+          ATTRIBUTION_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          ATTRIBUTION_TIP: ${{ github.sha }}
+        run: bash scripts/check-no-ai-attribution.sh --range "$ATTRIBUTION_BASE...$ATTRIBUTION_TIP"
   gitleaks:
     # Fails the PR if any commit in its history contains a secret.
     runs-on: ubuntu-latest
