@@ -2,10 +2,12 @@ import { fileURLToPath } from 'node:url';
 import { startHttpServer } from './app.js';
 import { allPassed, runChecks } from './doctor.js';
 import { isSeMock } from './config.js';
+import { installModelNetguard } from './modelNetguard.js';
 
 // Local runs read the repo-root .env (real env vars win). The mock-only SE build never reads one: its settings come from the manifest.
 if (process.env.MODE !== 'se-mock') { try { process.loadEnvFile(fileURLToPath(new URL('../../.env', import.meta.url))); } catch { /* no .env */ } }
 
+installModelNetguard();
 const checks = runChecks();
 if (!allPassed(checks)) {
   for (const c of checks.filter((x) => x.level === 'fail')) console.error(`[ai-guard-demo] refusing to start: ${c.id}: ${c.detail}`);

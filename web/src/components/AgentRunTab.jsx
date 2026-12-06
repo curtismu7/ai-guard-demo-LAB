@@ -1,97 +1,93 @@
-import { useEffect, useState } from "react";
-import AgentColumn from "../agent-run/AgentColumn.jsx";
+import { useEffect, useRef, useState } from "react";
+import ChatPanel from "../chat-agent/ChatPanel.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
 import useRevealedHops from "../agent-run/useRevealedHops.js";
 import { nowOf } from "../agent-run/nowLine.js";
-import { governanceOf } from "../agent-run/governance.js";
 import { Json } from "../components/JsonPane.jsx";
 import * as api from "../lib/api.js";
 
-// The Agent run tab (runner pattern): pick a scenario, press Run, the evidence column draws the run's
-// hops live. The reply is derived from the run — nothing the engine did not produce.
-
-// What the hops say, word for word from the run's own fields.
-function replyOf(result) {
-  const run = result.runs[0];
-  if (!run) return null;
-  const verdict = run.hops?.find((h) => h.kind === "verdict");
-  const outcome = run.outcome === "block" ? "DENY" : run.outcome === "sanitize" ? "HOLD" : "PERMIT";
-  const failed = run.stages?.find((s) => s.stage === "request" && !s.sidecar?.ok);
-  let who = "Gateway";
-  let text;
-  if (failed) {
-    who = "Sidecar";
-    text = failed.sidecar.error === "sidecar_timeout"
-      ? `The guardrail did not answer inside the timeout, so the gateway ${run.outcome === "block" ? "blocked the request" : "let the request through, unchecked"}.`
-      : `The guardrail failed (${failed.sidecar.error}), so the gateway ${run.outcome === "block" ? "blocked the request" : "let the request through, unchecked"}.`;
-  } else if (verdict) {
-    text = verdict.label;
-  } else {
-    text = "Done.";
-  }
-  return { who, outcome, text };
-}
-
-export default function AgentRunTab({ scenarios, theme, onRan, resetKey }) {
+// One conversation, one execution path: typed text and every starter use this same ask(text).
+// The pinned ChatPanel owns its transcript; the existing evidence remains in its own column.
+export default function AgentRunTab({ scenarios, mode = "mock", onRan, resetKey }) {
   const [result, setResult] = useState(null);
   const [runKey, setRunKey] = useState(0);
-  const [turns, setTurns] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [pickedPrompt, setPickedPrompt] = useState("");
+  const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [chosen, setChosen] = useState(null);
-  const gen = useRefSafe();
-  const info = api.infoCache?.();
-  const mode = info?.source === "real" ? "real" : "mock";
-
+  const [reply, setReply] = useState(null);
+  const [meta, setMeta] = useState(() => ({ mode, agent: { configured: null } }));
+  const generation = useRef(0);
+  const initialRender = useRef(true);
+  const agentRef = useRef(null);
   const live = useRevealedHops({ hops: result?.runs?.[0]?.hops ?? [], runKey });
   useEffect(() => { if (live.last) setSelected(live.last.n); }, [live.revealed, runKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let alive = true;
+    setMeta({ mode, agent: { configured: null } });
+    api.getChatMeta().then((m) => { if (alive) setMeta(m); }).catch(() => { if (alive) setMeta({ mode, agent: { configured: null } }); });
+    return () => { alive = false; };
+  }, [mode]);
+  useEffect(() => {
+    if (initialRender.current) { initialRender.current = false; return; }
+    generation.current += 1;
+    setResult(null); setRunKey((k) => k + 1); setReply(null); setBusy(false); busyRef.current = false; setSelected(null); setPickedPrompt("");
+  }, [mode, resetKey]);
 
-  const runScenario = async (s) => {
-    if (busy) return;
-    const myGen = gen.next();
-    setBusy(true); setChosen(s);
-    const id = Date.now();
-    setTurns((t) => [...t, { id, you: `Run: ${s.title}`, working: true }]);
-    setSelected(null);
+  const ask = async (text, history = []) => {
+    if (busyRef.current) return { error: true, text: "The agent is already running a scenario." };
+    busyRef.current = true;
+    const myGen = generation.current;
+    setBusy(true); setSelected(null);
     try {
-      const res = await api.runScenario(s.id);
-      if (gen.current !== myGen) return; // Reset happened while running: drop the result
-      setResult(res); setRunKey((k) => k + 1);
-      setTurns((t) => t.map((x) => (x.id === id ? { id, you: `Run: ${s.title}`, ...replyOf(res), governance: governanceOf(res.runs?.[0]?.hops ?? []) } : x)));
-      onRan?.();
+      const out = await api.askAgent(text, history);
+      if (generation.current !== myGen) return { cleared: true, text: "The run was cleared by Reset." };
+      const res = out.result;
+      if (res) {
+        const r = res.runs[0];
+        setResult(res); setRunKey((k) => k + 1);
+        setReply({ outcome: r.outcome === "block" ? "DENY" : r.outcome === "sanitize" ? "HOLD" : "PERMIT", text: out.reply });
+        onRan?.();
+      } else setReply({ outcome: null, text: out.reply, noVerdict: true });
+      return { ...out, text: out.reply };
     } catch (e) {
-      if (gen.current !== myGen) return;
-      setTurns((t) => t.map((x) => (x.id === id ? { id, you: `Run: ${s.title}`, who: "Lab", outcome: "DENY", text: e?.message || "The run failed." } : x)));
-    } finally {
-      if (gen.current === myGen) setBusy(false);
-    }
+      if (generation.current !== myGen) return { cleared: true, text: "The run was cleared by Reset." };
+      setReply({ outcome: null, text: e?.message || "The run failed.", error: true });
+      return { error: true, text: e?.message || "The run failed." };
+    } finally { if (generation.current === myGen) { busyRef.current = false; setBusy(false); } }
   };
 
-  const last = turns[turns.length - 1];
-  const reply = live.done && result ? replyOf(result) : null;
   return (
     <AgentRunLayout
-      agent={<AgentColumn
-        agent={{ initials: "AG", name: "Guard agent", actingFor: "the gateway's guardrail" }}
-        now={nowOf(live)}
-        status={busy || live.playing ? "running" : reply ? (reply.outcome === "DENY" ? "refused" : "done") : "ready"}
-        starter={{ title: "One call through the guard", blurb: "Pick a scenario and press Run. The evidence column draws every hop the gateway makes: the check, the forward, the verdict." }}
-        turns={turns}
-        scrollKey={last?.id}
-        chips={{ label: "Scenarios", items: scenarios.map((s) => ({ id: s.id, text: s.title, pressed: chosen?.id === s.id, onPick: () => runScenario(s) })) }}
-        composer={{ kind: "run", label: "Run scenario", running: busy || live.playing, disabled: busy || live.playing, onSubmit: () => runScenario(chosen ?? scenarios[0]) }} />}
-      evidence={<EvidenceColumn
-        hops={result?.runs?.[0]?.hops ?? []} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
-        working={busy || live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1)}
+      agent={<div ref={agentRef} className="agentcol lab-chat" aria-label="Guard agent" data-testid="agent-column">
+        <header className="agentcol__head"><span className="avatar avatar--agent" aria-hidden="true">AG</span><p className="agentcol__who"><b>Guard agent</b> acting for the gateway's guardrail</p></header>
+        {nowOf(live) && <p className="agentcol__now" data-testid="now-line">{nowOf(live).text}</p>}
+        <ChatPanel key={`${mode}-${resetKey}`} mode={mode} meta={meta} starters={scenarios.map((s) => s.title)} onSend={ask}
+          note={{ mock: "SIMULATED agent. No model is called: it maps your words to a scenario, runs the same guardrail engine, and quotes the result and its evidence.", real: "REAL agent. Messages use the configured model; each scenario runs the configured sidecar and returns its own evidence." }} />
+        <div className="lab-chat__prompts">
+          <label htmlFor="guard-all-prompts">All prompts</label>
+          <select id="guard-all-prompts" data-testid="all-prompts" value={pickedPrompt} disabled={busy || live.playing} onChange={(e) => {
+            const text = e.target.value;
+            setPickedPrompt(text);
+            if (!text) return;
+            const input = agentRef.current?.querySelector('[data-testid="chat-input"]');
+            const form = agentRef.current?.querySelector("form");
+            if (!input || !form) return;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, text);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            setTimeout(() => form.requestSubmit(), 0);
+          }}>
+            <option value="">All prompts…</option>
+            {scenarios.map((s) => <option key={s.id} value={s.title}>{s.title}</option>)}
+          </select>
+          <p>Try one above, or choose from all prompts. The chat sends your words; the gateway's evidence appears beside it.</p>
+        </div>
+      </div>}
+      evidence={<EvidenceColumn hops={result?.runs?.[0]?.hops ?? []} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
+        working={busy || live.playing} JsonView={Json} onReplay={live.replay} onSkip={live.skip} saveTurns={reply ? [{ id: runKey, you: result?.title, text: reply.text }] : []}
         count={result ? `${result.title} · ${result.runs?.[0]?.hops?.length ?? 0} hops · ${mode === "real" ? "REAL sidecar" : "MOCK engine"}` : undefined}
-        decision={reply && { outcome: reply.outcome, text: reply.text }} />}
+        decision={reply && !reply.noVerdict && !reply.cleared && !reply.error ? { outcome: reply.outcome, text: reply.text } : null} />}
     />
   );
-}
-
-// A generation counter that survives StrictMode double effects: a run finishing after Reset is dropped.
-function useRefSafe() {
-  const [ref] = useState(() => ({ current: 0 }));
-  return { next: () => ++ref.current, get current() { return ref.current; } };
 }

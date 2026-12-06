@@ -43,6 +43,10 @@ beforeEach(() => {
     if (url === "/api/mode") { INFO = { ...INFO, source: body.source }; return ok(INFO); }
     if (url === "/api/stand-in") return ok(STAND_IN);
     if (url === "/api/decisions") return ok({ count: 0, decisions: [] });
+    if (url === "/api/apps") return ok({ apps: [] });
+    if (url === "/api/shelf") return ok({ shelfUrl: null });
+    if (url === "/api/chat/meta") return ok({ mode: INFO.source || "mock", agent: { configured: false } });
+    if (url === "/api/chat") return ok({ mode: INFO.source || "mock", reply: "Choose a scenario in the chat." });
     if (url === "/api/fault") return ok({ fault: body });
     if (url === "/api/reset") return ok({ ok: true });
     if (url === "/api/run") {
@@ -62,6 +66,19 @@ const ready = async () => {
 const openDemo = async (user) => { await user.click(screen.getByTestId("tab-demo")); await screen.findByTestId("scenario-pick"); };
 
 describe("App", () => {
+  it("updates the shared Present control when presenter mode is toggled", async () => {
+    const user = userEvent.setup();
+    await ready();
+    const present = screen.getByTestId("presenter");
+    expect(present).toHaveAttribute("aria-pressed", "false");
+    await user.click(present);
+    expect(present).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement).toHaveAttribute("data-presenter", "on");
+    await user.click(present);
+    expect(present).toHaveAttribute("aria-pressed", "false");
+    expect(document.documentElement).not.toHaveAttribute("data-presenter");
+  });
+
   it("opens on the MOCK modal in the local demo, with no old banner, and Got it closes it for the session", async () => {
     await ready();
     const modal = await screen.findByTestId("mode-modal");
@@ -69,12 +86,12 @@ describe("App", () => {
     expect(modal).toHaveTextContent("MOCK");
     expect(modal).toHaveTextContent(/simulated.*keyword stand-in.*not a real classifier.*No tenant, no network, no credentials.*optional PingOne Protect check/);
     expect(modal).not.toHaveTextContent("Hosted");
-    expect(screen.getByTestId("mode-modal-ok")).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId("mode-modal-ok")).toHaveFocus());
     // the long banner is gone: no element of that name or class, no banner paragraph, and main opens with the page's own content
     expect(screen.queryByTestId("sim-banner")).toBeNull();
     expect(document.querySelector(".banner")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Mock mode: the mock gateway sends text/);
-    expect(document.querySelector("main").firstElementChild.tagName).toBe("SECTION");
+    expect(document.querySelector("main").firstElementChild).toBe(screen.getByTestId("agent-column").closest("section"));
     expect(document.querySelector("header.shell-bar").compareDocumentPosition(document.querySelector("main")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -106,7 +123,7 @@ describe("App", () => {
     expect(document.body.textContent).not.toContain("HOSTED SIMULATION");
     const id = calls.find((c) => c.url === "/api/info").headers["X-Workspace-Id"];
     expect(id).toMatch(/^w-[0-9a-f]{12}$/);
-    expect(calls.every((c) => c.headers["X-Workspace-Id"] === id)).toBe(true);
+    expect(calls.every((c) => c.url.startsWith("/api/") && c.headers?.["X-Workspace-Id"] === id)).toBe(true);
     INFO = { mode: "local", hosted: false, banner: null };
   });
 
@@ -143,27 +160,27 @@ describe("App", () => {
   it("offers only Mock when no external sidecar is configured, and says how to enable Real", async () => {
     INFO = { mode: "local", hosted: false, banner: null, source: "mock", realAvailable: false, realReason: "Real needs AI_GUARD_SIDECAR_URL: start the server with it set to an AI Guard sidecar, then switch." };
     await ready();
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
-    expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true);
-    expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toHaveAttribute("title", expect.stringMatching(/AI_GUARD_SIDECAR_URL/));
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("title", expect.stringMatching(/AI_GUARD_SIDECAR_URL/));
     INFO = { mode: "local", hosted: false, banner: null };
   });
 
   it("switches between Mock and Real, tells the server, and loads the data again", async () => {
     INFO = { mode: "local", hosted: false, banner: null, source: "real", realAvailable: true };
     await ready();
-    expect(screen.getByTestId("mode-select").value).toBe("real");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByTestId("mode-modal")).toHaveAttribute("data-mode", "real");
     fireEvent.click(screen.getByTestId("mode-modal-ok"));
     const before = calls.filter((c) => c.url === "/api/scenarios").length;
-    fireEvent.change(screen.getByTestId("mode-select"), { target: { value: "mock" } });
-    await waitFor(() => expect(screen.getByTestId("mode-select").value).toBe("mock"));
+    fireEvent.click(screen.getByTestId("mode-mock"));
+    await waitFor(() => expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true"));
     expect(await screen.findByTestId("mode-modal")).toHaveAttribute("data-mode", "mock"); // switching shows the modal for the new mode
     fireEvent.click(screen.getByTestId("mode-modal-ok"));
     expect(calls.find((c) => c.url === "/api/mode").body).toEqual({ source: "mock" });
     expect(calls.filter((c) => c.url === "/api/scenarios").length).toBeGreaterThan(before);
-    fireEvent.change(screen.getByTestId("mode-select"), { target: { value: "real" } });
-    await waitFor(() => expect(screen.getByTestId("mode-select").value).toBe("real"));
+    fireEvent.click(screen.getByTestId("mode-real"));
+    await waitFor(() => expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-pressed", "true"));
     expect(screen.queryByTestId("mode-modal")).toBeNull(); // Real was dismissed earlier in this session: it stays dismissed
     INFO = { mode: "local", hosted: false, banner: null };
   });
@@ -172,9 +189,9 @@ describe("App", () => {
     INFO = { mode: "se-mock", hosted: true, banner: "HOSTED SIMULATION: every decision here is synthetic.", source: "mock", realAvailable: false, realReason: "The hosted build is Mock only." };
     await ready();
     const user2 = userEvent.setup(); await openDemo(user2);
-    expect(screen.getByTestId("mode-select").value).toBe("mock");
-    expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(true);
-    expect(screen.getByTestId("mode-select").querySelector('option[value="real"]')).toHaveAttribute("title", "The hosted build is Mock only.");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("title", "The hosted build is Mock only.");
     INFO = { mode: "local", hosted: false, banner: null };
   });
 
@@ -290,6 +307,7 @@ describe("App", () => {
   it("Reset asks the server to reset and clears the result", async () => {
     const user = userEvent.setup();
     await ready();
+    await openDemo(user);
     await user.click(screen.getByRole("button", { name: "Run scenario" }));
     await screen.findByTestId("result");
     await user.click(screen.getByTestId("reset"));
@@ -300,7 +318,8 @@ describe("App", () => {
   it("the theme toggle switches data-theme", async () => {
     const user = userEvent.setup();
     await ready();
-    await user.selectOptions(screen.getByTestId("theme-select"), "dark");
+    await user.click(screen.getByTestId("view-menu"));
+    await user.click(screen.getByTestId("view-theme-dark"));
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 

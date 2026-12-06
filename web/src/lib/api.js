@@ -27,6 +27,8 @@ export const putFault = (fault) => call("/api/fault", "PUT", fault);
 export const getStandIn = () => call("/api/stand-in");
 export const getDecisions = () => call("/api/decisions");
 export const runScenario = (scenario) => call("/api/run", "POST", { scenario });
+export const askAgent = (message, history = []) => call("/api/chat", "POST", { message, history });
+export const getChatMeta = () => call("/api/chat/meta");
 export const runCustom = (custom) => call("/api/run", "POST", { custom });
 export const postReset = () => call("/api/reset", "POST");
 export const getH2 = () => call("/api/h2");

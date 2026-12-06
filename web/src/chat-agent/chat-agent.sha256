@@ -1,0 +1,6 @@
+# Immutable chat exception: web package and server/src/chatAgent.js from fe4b2756a74386d3e316bf89d4aa7b30dc217b96; dependency lock data from 1b5dd6697570d921ff0c8a323f9c365c9e30326b. Workflows excluded.
+fb9ea2938a09bb364eb349bef7f1f632aaec0744268c0b2e6a03f2f25d569ebd  ChatPanel.jsx
+74b5013c91b7eed8717dee72322f1b475e0f5ab8744a81bffc3d349a75bffada  chat-agent.css
+495aa04a91ab0850a380b8da34426d4567a40d80a8d866eb8989ffb97e86dbed  chat-agent.test.jsx
+# ../server/src/chatAgent.js
+176927e14f661e818b62c04ff45959d04a3c954d4eded00a84f3f65ebd20c243  ../../../server/src/chatAgent.js

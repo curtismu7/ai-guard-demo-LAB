@@ -33,7 +33,7 @@ test('the pack covers the app and keeps the not-checked and STAND-IN statements'
   assert.match(pack.glossary.find((g) => g.id === 'inspect-contract').definition, /not checked against product documentation/);
 });
 
-test('every story says exactly what the UI story strip says', () => {
+test('every Learning Hub story card says exactly what the Sidecar demo story says', () => {
   const jsx = fs.readFileSync(new URL('../web/src/components/Story.jsx', import.meta.url), 'utf8');
   for (const s of buildPack().stories) assert.ok(jsx.includes(`"${s.say}"`), `Story.jsx does not carry the text of ${s.id}`);
 });

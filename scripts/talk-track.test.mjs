@@ -16,6 +16,7 @@ test('the generator is deterministic, and the base carries the marker exactly on
   assert.equal(buildTalkTrack(), buildTalkTrack());
   assert.equal(fs.readFileSync(BASE_PATH, 'utf8').split(MARKER).length, 2);
   assert.ok(!fs.readFileSync(TRACK_PATH, 'utf8').includes(MARKER), 'the marker is replaced in the output');
+  assert.doesNotMatch(buildTalkTrack(), /\bundefined\b/, 'an absent H2 field must not become presenter text');
 });
 
 test('the H2 section carries every why-it-matters line marked as a Ping claim, and the numbers from the engine', () => {
@@ -42,11 +43,11 @@ test('Ping\'s numbers appear only labelled as Ping\'s: never in the app\'s colum
 });
 
 test('every control the talk track tells the presenter to press exists in the UI source', () => {
-  const web = ['H2Tab', 'Kinds', 'Rules', 'PromptLog'].map((n) => read(`web/src/components/${n}.jsx`)).join('\n');
-  for (const label of ['Original five', 'Load two example rules', 'Load an example with one bad rule', 'Add these rules', 'Generate a key pair in this browser', 'Save the settings', 'Open in this page', 'Forget all keys', 'Run my text', 'Run this app\'s', 'Try it through the gateway', 'Prompt logging, sealed to a key only you hold', 'Personal-data kinds', 'Ping\'s numbers, and this app\'s own']) {
+  const web = ['KindsTab', 'Kinds', 'RulesTab', 'Rules', 'PromptLog', 'SealedLogTab'].map((n) => read(`web/src/components/${n}.jsx`)).join('\n');
+  for (const label of ['Original five', 'Load two example rules', 'Load an example with one bad rule', 'Add these rules', 'Generate a key pair in this browser', 'Save the settings', 'Open in this page', 'Forget all keys', 'Run my text', 'Run this app\'s', 'Try it through the gateway', 'Prompt logging sealed to your key', 'Personal-data kinds', 'Ping\'s numbers, and this app\'s own']) {
     assert.ok(web.includes(label), `the UI has no "${label}"`);
   }
-  assert.ok(read('web/src/App.jsx').includes('H2 2026 release'));
+  assert.ok(read('web/src/App.jsx').includes('["kinds", "Data kinds"]'));
   const t = fs.readFileSync(TRACK_PATH, 'utf8');
   for (const label of ['Original five', 'Load two example rules', 'Generate a key pair in this browser', 'Open in this page']) assert.ok(t.includes(label), `the talk track does not name ${label}`);
 });

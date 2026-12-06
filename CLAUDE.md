@@ -22,6 +22,7 @@ Ports: 7900 app, 7901 Vite dev, 7902 standalone sidecar, 7903 embedded sidecar, 
 
 ## Rules that bite here
 
+- Final UI and Guard chat: default Agent run uses the pinned `web/src/chat-agent/` package. Typed Send, Try-one chips and All-prompts share one `ask(text)` path to `/api/chat`; do not bring back an Agent-run Run button or add a second run engine. Mock (`chatMock.js`) invokes no model; Real uses the pinned key-optional `chatAgent.js` and the same scenario service as `/api/run`. Missing `AI_GUARD_ANTHROPIC_API_KEY` is 503 `agent_not_configured`; se-mock cannot enter the Real loop. `modelNetguard.js` permits only `api.anthropic.com` for a Real turn. Never expose the key, validate against a live model without the owner, or put `@anthropic-ai/sdk` in the web workspace. `docs/FINAL-UI-CONVERSION.md`, the conversion spec and `scripts/final-ui-provenance.test.mjs` record/pin the immutable sources and the sole `ReleaseNotes.jsx` package exception.
 - Mock-only build: in `se-mock` every new piece of app state belongs to a workspace (`server/src/workspaces.js`), and a new live setting must be added to `REFUSED_IN_SE_MOCK` in `config.js`. Do not add a process-wide mutable store.
 - Loopback only, with the Host check and Origin / Sec-Fetch-Site checks on writes. No real network, no real tenants, no credentials accepted. Netguard test asserts zero outbound attempts.
 - All user or sidecar text is rendered inert (hidden characters shown as `[U+XXXX]`, PII masked, secrets redacted). Keep it that way in new UI.

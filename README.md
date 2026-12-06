@@ -1,6 +1,6 @@
 # AI Guard Demo LAB
 
-Fork of [ai-guard-sidecar-LAB](https://github.com/curtismu7/ai-guard-sidecar-LAB): the sidecar contract and demo are unchanged; this fork adds the Agentic Apps and Agent Registry tabs (mock agent keys, grants, per-key guardrails and the try-a-call flow).
+Fork of [ai-guard-sidecar-LAB](https://github.com/curtismu7/ai-guard-sidecar-LAB): the sidecar contract and demo are unchanged; this fork adds the Guard agent chat and the Agentic Apps and Agent Registry tabs (mock agent keys, grants, per-key guardrails and the try-a-call flow).
 
 Tier: Demo.
 
@@ -109,6 +109,8 @@ Limits: body 64 KB, 32 units, 10,000 characters per unit; over the limit gives 4
 | `GET /api/health` | `demo-health/1` |
 | `GET /api/scenarios` | the scripted scenarios and what each should do |
 | `POST /api/run` | `{"scenario":"<id>"}` or `{"custom":{"requestText":"...","upstreamText":"...","caller":"payments-agent","failClosed":true,"timeoutMs":1000}}` |
+| `GET /api/chat/meta` | chat's Mock/Real mode, whether the optional Real agent is configured and input limits; never a key |
+| `POST /api/chat` | `{"message":"...","history":[]}`: deterministic Mock interpretation or the optional key-configured Real agent, reusing the same scenario service as `/api/run` and returning the result's evidence hops |
 | `GET /api/decisions` | the decision log, newest first, capped at 200 |
 | `GET /api/config`, `PUT /api/config` | gateway settings (`failClosed`, `timeoutMs`, per-category `blockThresholds` of `low`/`medium`/`high`/`none`) and sidecar settings (detector `threshold`, `benignLabels`, `rails`); every field is validated and a rejected request changes nothing |
 | `GET /api/fault`, `PUT /api/fault` | the fault injector: `{"mode":"error"\|"timeout"\|"slow"\|"none","delayMs":0}` |
@@ -130,7 +132,8 @@ Defaults (demo choices): `prompt_injection` blocks at `medium`, `pii` at `high` 
 
 Open `http://127.0.0.1:7900/` after `npm run build && npm start`. Top to bottom:
 
-- **Story strip**: the four steps of the contract, with the provenance line.
+- **Agent run tab** (default): ask the Guard agent in words, use a Try-one chip, or choose All prompts. They all submit the same chat form; there is no Agent-run Run button. Mock maps presenter language to a scenario, runs the same engine as `/api/run`, quotes the decision and reveals Sequence hops and raw request/response evidence. Help, unknown and hostile text run no scenario. Real is key-optional (`AI_GUARD_ANTHROPIC_API_KEY`, otherwise `503 agent_not_configured`) and unvalidated live. The Sequence evidence default remains; this lab has no Flow view and issues no tokens in a guardrail run.
+- **Sidecar demo tab**: the original four-step contract/provenance explanation and interactive scenario controls, raw exchange, thresholds, fault injector and diagram described below.
 - **Agentic Apps tab**: mock MCP "doors" — one application per backend MCP server, client route derived from the application name (`/<name>/mcp`), published tools, edit and delete. Route derivation and app semantics are as understood from the demo environment, not checked against product documentation.
 - **Agent Registry tab**: mock agent access keys — scopes (llm/mcp/a2a), custodian, allowed apps (selecting them IS the grant), tool filter and the per-key guardrail (sidecar URL, timeout, Block Agreement, fail closed). "What Privilege did" shows the grant a key got, and "Try a call as a key" walks identity -> grant -> tool filter -> guardrail for a chosen call, including the refusals (401 invalid key, 403 key not scoped for mcp access, 403 policy denied, tool filter). Keys are mock-issued `vk-mock-…`, never real credentials.
 - **Pick something to try**: the ten scenarios, or your own prompt, optional upstream reply and calling agent key. Your text is only rendered as text; hidden characters show as `[U+XXXX]` chips.
@@ -146,7 +149,7 @@ Open `http://127.0.0.1:7900/` after `npm run build && npm start`. Top to bottom:
 
 ## H2 2026 release features (Ping release claims)
 
-The second tab, **H2 2026 release**, tries the data-protection ideas from Ping's deck "ID4AI Workforce - H2 2026" (slides 50 and 53, release dated 2026-11-02). **Every product claim there is a Ping release claim**: the release is not on our tenant and nothing was measured. Each field carries a tag: deck claim, console swagger name (schema only), lab reading, lab-invented, measured (our note; nothing is). The first tab behaves as before until you switch something on.
+The **Data kinds**, **Custom rules** and **Sealed logging** tabs try the data-protection ideas from Ping's deck "ID4AI Workforce - H2 2026" (slides 50 and 53, release dated 2026-11-02). **Every product claim there is a Ping release claim**: the release is not on our tenant and nothing was measured. Each field carries a tag: deck claim, console swagger name (schema only), lab reading, lab-invented, measured (our note; nothing is). The first tab behaves as before until you switch something on.
 
 - **Personal-data kinds.** Ping's deck says the release goes from 5 to 23 kinds with checksum validation and per-kind detection. This app ships its own, smaller, illustrative set (the original five plus six more, each with a real check digit or a structural check, proved live on a valid sample and a near miss) and lets you choose which kinds raise a finding. Ping's list is not reproduced.
 - **Secret detectors.** Ping says 364 secret and credential detectors (411 rules with 47 behavioural). This app has twelve of its own, off by default behind a switch. The numbers are shown side by side, Ping's labelled as the deck's and the app's computed from its engine.
@@ -197,4 +200,4 @@ The talk track [docs/talk-track.md](docs/talk-track.md) is generated: edit `cont
 
 ## Layout
 
-`server/src` holds the code (`sidecar.js`, `detectors.js`, `pii.js`, `secrets.js`, `rules.js`, `promptlog.js`, `h2.js`, `gateway.js`, `service.js`, `scenarios.js`, `app.js`), `server/test` the tests, `web/` the React UI (`web/src`, vitest tests), `scripts/e2e.mjs` the browser run, `scripts/` the doctor, the build and validate scripts for the content pack, and the doc, compose, content-pack and shelf-entry tests (`scripts/lib/` holds the copied shelf rules), `content/` the pack's source text.
+`server/src` holds the code (`sidecar.js`, `detectors.js`, `pii.js`, `secrets.js`, `rules.js`, `promptlog.js`, `h2.js`, `gateway.js`, `service.js`, `scenarios.js`, `app.js`, `chatMock.js`, `chatAgent.js`, `modelNetguard.js`), `server/test` the tests, `web/` the React UI (`web/src`, vitest tests), `scripts/e2e.mjs` the browser run, `scripts/` the doctor, the build and validate scripts for the content pack, and the doc, compose, content-pack and shelf-entry tests (`scripts/lib/` holds the copied shelf rules), `content/` the pack's source text.
