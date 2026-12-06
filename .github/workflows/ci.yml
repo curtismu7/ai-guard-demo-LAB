@@ -49,7 +49,9 @@ jobs:
         run: node --test scripts/check-no-ai-attribution.test.mjs
       - name: No AI attribution (current tree and commits introduced by this event)
         env:
-          ATTRIBUTION_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          # A manual dispatch audits the checked-out tree only, with no event-new commits.
+          # PRs retain their stated base and pushes retain their previous head; no generic fallback.
+          ATTRIBUTION_BASE: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           ATTRIBUTION_TIP: ${{ github.sha }}
         run: bash scripts/check-no-ai-attribution.sh --range "$ATTRIBUTION_BASE...$ATTRIBUTION_TIP"
   gitleaks:

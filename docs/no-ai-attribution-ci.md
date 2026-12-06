@@ -18,6 +18,7 @@ Each message contains a case-insensitive match for the prohibited co-authorship 
 
 - The complete checked-out tracked tree is always scanned. Any match fails, except the checker's own escaped pattern definition. Each new commit's file snapshot is also scanned, so a later clean commit cannot hide a credit introduced earlier in the event.
 - The commit-message scan covers exactly the commits introduced by the current event, not every fetched ref or everything since a calendar date.
+- Manual dispatch uses `github.sha...github.sha`, deliberately creating an empty event-new commit range. It still scans the current tracked tree, fails any credit there and validates both full SHAs. There is no loose fallback for PRs or pushes.
 - Pull requests use `github.event.pull_request.base.sha...github.sha`: the base is the PR branch's recorded base commit and the tip is the merge commit checked out by GitHub Actions.
 - Pushes to `main` use `github.event.before...github.sha`, covering all new main commits from the previous head to the new head.
 - The checker requires two full SHAs, existing commits and an ancestral base. Missing, shallow, malformed or reset ranges fail closed. A new repository's first push requires an explicit range design before the gate can pass.
